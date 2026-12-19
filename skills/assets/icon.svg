@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>UI Spec</title>
+  <rect width="512" height="512" fill="#103b31" />
+  <path d="M342 202v-83H119v223h83" fill="none" stroke="#a1edc6" stroke-width="26" />
+  <path d="M81 81h76v76H81zm223 0h76v76h-76zM81 304h76v76H81z" fill="#a1edc6" />
+  <path
+    d="m210 210 226 80-87 33 67 67-26 26-67-67-33 87z"
+    fill="#fff1a7"
+    stroke="#fff1a7"
+    stroke-linejoin="round"
+    stroke-width="10"
+  />
+</svg>

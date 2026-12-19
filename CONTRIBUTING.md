@@ -76,16 +76,38 @@ from a clean application. Check the browser module, CLI, standalone prompt and b
 Use synthetic examples. Leave credentials, real projects and machine configuration
 out of the release.
 
+## Plugins and site
+
+Both Git marketplaces install the `skills/` folder. This keeps the project’s npm development
+dependencies outside the plugin. The release ZIP uses the conventional `skills/ui-spec/`
+layout for uploads. Both paths use the same skill files.
+
+```sh
+claude plugin validate .claude-plugin/marketplace.json --strict
+claude plugin validate ./skills --profile directory --strict
+python3 -IB scripts/pack_plugin.py
+```
+
+Extract the ZIP into an empty folder and run the directory validation there too.
+For the Claude directory, select **Plugin bundle**, repository `inode64/ui-spec`, path
+`skills` and branch `main`. For OpenAI, upload the release ZIP as **Skills only**.
+Review the listing, data disclosures and required checks in each portal before submission.
+The first plugin ZIP was built after the original npm tag. The tag itself has no plugin manifests.
+
+The Pages workflow publishes the site on pushes to main. Preview under a project path
+with `sh scripts/build_pages.sh /tmp/site/ui-spec` and serve the parent directory locally.
+The site uses the same checkout and inspector as the npm demo.
+
 ## Release process
 
 CI checks branch pushes, pull requests and release tags. The release workflow only
-publishes for the public `inode64/ui-spec` repository. A push to a branch runs tests
-without publishing. Protect the `release` environment and restrict who can push release tags.
+publishes for the public `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
+Protect the `release` environment and restrict who can push release tags.
 
-1. Update the version in the package and lockfile, check the changelog and run the
+1. Update the version in the package, lockfile, both plugin manifests and inspector. Check the changelog and run the
    checks above. Review `npm pack --dry-run` and the author email on the release commit.
 2. Push a stable tag matching the package version, such as `v1.0.0`, on the reviewed
-   public commit. Once CI passes, the workflow attaches the npm archive to a GitHub Release.
+   public commit. Once CI passes, the workflow attaches the npm archive and plugin ZIP to a GitHub Release.
 3. For the first release, leave the `NPM_TRUSTED_PUBLISHING` variable unset.
    Download the archive, verify its contents and publish it from an authorized npm
    account using `npm publish ./inode64-ui-spec-1.0.0.tgz --access public`.

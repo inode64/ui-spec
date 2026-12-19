@@ -1688,6 +1688,19 @@ class Overlay(unittest.TestCase):
                 self.assertEqual(p.evaluate("UISpec.data.elements.pay.chat"), ["Show the total on the button"])
                 self.assertFalse((self.specs / "checkout_html.yaml").exists())
 
+    def test_hosted_demo_resolves_assets_under_the_project_path(self):
+        demo = self.site / "ui-spec/demo"
+        demo.mkdir(parents=True)
+        shutil.copyfile(self.site / "checkout.html", demo / "index.html")
+        shutil.copyfile(self.site / "demo.js", demo / "demo.js")
+        shutil.copyfile(ui.OVERLAY, demo / "overlay.js")
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.base + "/ui-spec/demo/")
+        expect(page.locator(".panel")).to_be_visible(timeout=TIMEOUT_MS)
+        self.inspect(page, "#pay")
+        expect(page.locator("[data-t=chat]")).to_be_visible()
+
     def check_checkout(self, p, path):
         for amount, total in (
             ("0", "0.00"),

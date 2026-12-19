@@ -1,0 +1,6 @@
+{
+  "name": "inode64",
+  "owner": { "name": "INODE64" },
+  "metadata": { "description": "Tools for annotating web interfaces and verifying UI changes." },
+  "plugins": [{ "name": "ui-spec", "source": "./skills" }]
+}

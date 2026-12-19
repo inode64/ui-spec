@@ -1,0 +1,12 @@
+{
+  "name": "inode64",
+  "interface": { "displayName": "INODE64" },
+  "plugins": [
+    {
+      "name": "ui-spec",
+      "source": { "source": "local", "path": "./skills" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

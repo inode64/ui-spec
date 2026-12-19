@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check the release tag and build the archive
+      - name: Check the release tag and build both archives
         run: |
           test "$(node -p "require('./package.json').name")" = '@inode64/ui-spec'
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
@@ -37,10 +37,12 @@ jobs:
           archive=$(npm pack --ignore-scripts --silent)
           test "$archive" = "inode64-ui-spec-${GITHUB_REF_NAME#v}.tgz"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          plugin=$(python3 -IB scripts/pack_plugin.py)
+          echo "PLUGIN=$plugin" >> "$GITHUB_ENV"
       - name: Publish to npm using the configured trusted publisher
         if: vars.NPM_TRUSTED_PUBLISHING == 'true'
         run: npm publish "./$ARCHIVE" --ignore-scripts --access public --provenance
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "./$ARCHIVE" --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "./$ARCHIVE" "./$PLUGIN" --verify-tag --generate-notes

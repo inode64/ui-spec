@@ -4,14 +4,14 @@ Select an element in a browser and describe the change you want. Copy a prompt i
 any AI chat or save the request as YAML for a coding agent. UI Spec records the
 selector, page and instructions together. Saving never calls a model.
 
-[Quick start](#quick-start) · [Browser mode](docs/server.md#open) · [Agent Skill](skills/ui-spec/SKILL.md) · [YAML v1](skills/ui-spec/references/format.md) · [Verification](skills/ui-spec/references/verification.md)
+[Live demo](https://inode64.github.io/ui-spec/demo/) · [Quick start](#quick-start) · [Plugins](#install-the-plugin) · [Browser mode](docs/server.md#open) · [Agent Skill](skills/ui-spec/SKILL.md) · [YAML v1](skills/ui-spec/references/format.md) · [Verification](skills/ui-spec/references/verification.md)
 
 ![A checkout with Pay now selected and a request to show the total on the button](docs/images/checkout.png)
 
 ## Quick start
 
-From a source checkout, run `npm run demo`. The demo uses Node.js alone. Once the
-package is available on npm, you can also try it from any directory:
+Try the [sample checkout](https://inode64.github.io/ui-spec/demo/) in your browser.
+To run it locally with Node.js, use `npm run demo` in a source checkout or run the following from any directory.
 
 ```sh
 npx @inode64/ui-spec demo
@@ -34,7 +34,7 @@ The next run can use a different port and therefore a different storage area.
 
 ## Install in your project
 
-After the first npm release, install the package in your application:
+Install the [npm package](https://www.npmjs.com/package/@inode64/ui-spec) in your application.
 
 ```sh
 npm install --save-dev @inode64/ui-spec
@@ -60,6 +60,29 @@ The browser module and demo have no runtime package dependencies. For **open**,
 
 The examples below assume Python is ready. For **open**, use Chromium or Chrome
 for Testing. Start your application separately and replace the example URL with its address.
+
+## Install the plugin
+
+Install from this GitHub repository to give a coding agent the UI Spec workflow,
+references and local scripts. The browser inspector also works independently.
+
+**Codex** — run in a terminal.
+
+```sh
+codex plugin marketplace add inode64/ui-spec
+codex plugin add ui-spec@inode64
+```
+
+**Claude Code** — run inside Claude Code.
+
+```text
+/plugin install ui-spec --marketplace inode64/ui-spec
+```
+
+In a new session, try “List the pending UI Spec requests and their selectors without changing any files.”
+For a manual install, extract the plugin ZIP from [Releases](https://github.com/inode64/ui-spec/releases)
+and run `claude --plugin-dir /path/to/extracted-folder` in your application. Local YAML commands need
+Python 3.10+ and PyYAML 6 or the CLI setup above. [Privacy and data handling](https://inode64.github.io/ui-spec/privacy.html).
 
 ## Use UI Spec with any AI assistant
 

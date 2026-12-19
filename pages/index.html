@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UI Spec · Annotate web pages for coding agents</title>
+    <meta
+      name="description"
+      content="Select an element and describe the change. Export a prompt or YAML for Codex, Claude Code or any AI chat."
+    >
+    <link rel="icon" href="icon.png">
+    <link rel="stylesheet" href="site.css">
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><img src="icon.png" alt="" width="40" height="40">UI Spec</a>
+      <nav aria-label="Main">
+        <a href="#install">Install</a>
+        <a href="https://github.com/inode64/ui-spec">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <h1>Point to the <em>exact</em> element.</h1>
+          <p>
+            Click a button, field or label on a web page. Describe the change and give your coding agent the selector,
+            page and rules in one prompt or YAML file.
+          </p>
+          <a class="action" href="demo/">Try the live demo <span aria-hidden="true">→</span></a>
+          <small>Sample checkout · No account required</small>
+        </div>
+        <figure>
+          <a href="demo/"
+            ><img
+              src="checkout.png"
+              width="1100"
+              height="766"
+              alt="Try the demo. Pay now is selected and the Chat panel asks to show the total on the button."
+            ></a
+          >
+          <figcaption><code>#pay</code> Show the total on the button, e.g. “Pay €27.00”.</figcaption>
+        </figure>
+      </section>
+      <section class="install" id="install">
+        <h2>Bring UI Spec to your project</h2>
+        <article>
+          <h3>Browser inspector</h3>
+          <p>
+            Run the demo locally with Node.js. To annotate your own application, follow the
+            <a href="https://github.com/inode64/ui-spec#install-in-your-project">setup guide</a>.
+          </p>
+          <pre><code>npx @inode64/ui-spec demo</code></pre>
+        </article>
+        <article>
+          <h3>Codex</h3>
+          <p>Install the plugin from GitHub in your terminal.</p>
+          <pre><code>codex plugin marketplace add inode64/ui-spec
+codex plugin add ui-spec@inode64</code></pre>
+        </article>
+        <article>
+          <h3>Claude Code</h3>
+          <p>Run this command inside Claude Code.</p>
+          <pre><code>/plugin install ui-spec --marketplace inode64/ui-spec</code></pre>
+        </article>
+        <p>
+          Then ask your agent to list the pending requests and their selectors. In a text chat, paste the exported
+          prompt and relevant code instead.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <span>INODE64 · MIT</span>
+      <a href="https://github.com/inode64/ui-spec/releases/latest">Releases</a>
+      <a href="https://github.com/inode64/ui-spec/issues">Support</a>
+      <a href="privacy.html">Privacy</a>
+    </footer>
+  </body>
+</html>

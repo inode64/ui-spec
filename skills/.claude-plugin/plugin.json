@@ -1,0 +1,10 @@
+{
+  "name": "ui-spec",
+  "version": "1.0.0",
+  "description": "Select elements in a browser, apply UI Spec requests from prompts or YAML and verify responsive layouts.",
+  "author": { "name": "INODE64" },
+  "homepage": "https://inode64.github.io/ui-spec/",
+  "repository": "https://github.com/inode64/ui-spec",
+  "license": "MIT",
+  "skills": ["./ui-spec"]
+}

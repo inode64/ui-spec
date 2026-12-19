@@ -1,0 +1,27 @@
+{
+  "name": "ui-spec",
+  "version": "1.0.0",
+  "description": "Select elements in a browser, apply UI Spec requests from prompts or YAML and verify responsive layouts.",
+  "author": { "name": "INODE64" },
+  "homepage": "https://inode64.github.io/ui-spec/",
+  "repository": "https://github.com/inode64/ui-spec",
+  "license": "MIT",
+  "skills": "./ui-spec",
+  "interface": {
+    "displayName": "UI Spec",
+    "shortDescription": "Visual UI annotations for AI",
+    "longDescription": "Turn feedback on a web page into changes a developer can verify. Paste an exported UI Spec prompt or share the YAML to identify the page, element, rules and requested edits. With project access, apply the edits, test the affected layouts and close verified tasks. Browser inspection requires local tools. In chat, share the relevant code for a proposed patch.",
+    "developerName": "INODE64",
+    "category": "Developer Tools",
+    "capabilities": [],
+    "websiteURL": "https://inode64.github.io/ui-spec/",
+    "supportURL": "https://github.com/inode64/ui-spec/issues",
+    "privacyPolicyURL": "https://inode64.github.io/ui-spec/privacy.html",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": [
+      "List pending UI Spec requests and their selectors without changing any files.",
+      "Propose a patch and verification steps for this exported UI Spec prompt."
+    ]
+  }
+}
