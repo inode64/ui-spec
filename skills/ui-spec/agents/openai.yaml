@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Spec"
+  short_description: "Annotate web interfaces and verify requested UI changes"
+  default_prompt: "Use $ui-spec to apply pending interface changes and verify the affected views."

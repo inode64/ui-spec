@@ -1,0 +1,88 @@
+body {
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: #111;
+}
+form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+input {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #9ca3af;
+  border-radius: 6px;
+}
+.total {
+  font-size: 1.25rem;
+}
+.note {
+  margin: 0;
+  color: #92400e;
+}
+#pay {
+  justify-self: start;
+  font: inherit;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: 6px;
+  background: #111;
+  color: #fff;
+}
+#pay:disabled {
+  background: #9ca3af;
+}
+.hint {
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+@media (max-width: 767px) {
+  #pay {
+    justify-self: stretch;
+  }
+}
+@media (hover: none) {
+  #pay {
+    min-height: 44px;
+  }
+}
+@media print {
+  #pay {
+    display: none;
+  }
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+.tabs [role="tab"] {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+}
+.tabs [aria-selected="true"] {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}
+select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #9ca3af;
+  border-radius: 6px;
+}

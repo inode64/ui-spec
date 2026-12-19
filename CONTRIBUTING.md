@@ -1,0 +1,104 @@
+# Contributing to UI Spec
+
+Use the repository root as the working directory. Node and npm exercise the module
+and launcher. Use Python 3.11+ for the tests and a virtual environment for the test
+dependencies.
+
+```sh
+npm ci
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium
+npm test
+npm run check
+npm run lint
+python -IB -m unittest discover -s tests -v
+python -IB tests/browser.py -v
+python -IB tests/open_browser.py -v
+```
+
+The Python checks use temporary copies. The browser suite opens local servers on
+available ports and exercises the bundled demo at mobile, tablet and desktop widths.
+
+## Code style
+
+`npm run lint` runs the static checks and fails on an error or a warning.
+`npm run format` rewrites the files in the style of the project.
+
+| Language | Linter and formatter | Configuration |
+| --- | --- | --- |
+| Python | [Ruff](https://docs.astral.sh/ruff/) | `ruff.toml` |
+| JavaScript, TypeScript, JSON, CSS, HTML and YAML | [Biome](https://biomejs.dev/) | `biome.jsonc` |
+
+A line holds up to 120 columns. Python uses four spaces and double quotes. JavaScript
+uses two spaces, single quotes, semicolons and no trailing commas. `.editorconfig` gives
+an editor the same basics.
+
+Both linters can repair part of what they report: run `npx biome check --write .` and
+`ruff check --fix .`. Silence a finding only on its own line and with the reason.
+
+Two kinds of file stay as they are written. The helper lays out the specifications in
+`ui-spec/`, and `npm run check` validates them. Biome 2.6 breaks the front matter of
+`SKILL.md`, so Markdown has no formatter.
+
+## Try the demo
+
+Run `npm run demo` for the interactive checkout with browser storage. Open the printed URL,
+select **Pay now**, and use **Chat → Add & save**. The first screenshot in the README
+shows the saved request at 1100 × 766. The second shows **Export → YAML**.
+
+For the development server and file examples, use two terminals.
+Run `npm run serve` and
+`python -I -m http.server 8765 --bind 127.0.0.1 --directory demo`.
+Visit [the development tag example](http://127.0.0.1:8765/with-script.html)
+or [the bookmarklet example](http://127.0.0.1:8765/). The demo includes a
+strict CSP example and a [tabbed view](http://127.0.0.1:8765/tabs.html).
+Saving in this setup edits the examples
+under `ui-spec/`. Use a temporary copy with `npm run serve -- --dir PATH` to
+keep the originals unchanged.
+
+## Distribution
+
+The Python helper and browser scripts live in `skills/ui-spec/scripts/`.
+The ESM entry loads the same script in the browser.
+The Node launcher passes arguments to Python without
+a shell and retains the caller's working directory. There is no build step.
+
+Edit shared format constants, default breakpoints and prompt instructions in
+`ui-spec.py`. Run `python -IB scripts/sync-overlay.py` to update the offline copy
+in the inspector. The browser tests compare saved prompts with CLI output.
+
+Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
+and validators consistent. The inspector reports the package version in
+`UISpec.version`. YAML files and JSON imports require the integer `version: 1`.
+
+Run `npm pack --dry-run` to review the file list. Run `npm pack` to test an archive
+from a clean application. Check the browser module, CLI, standalone prompt and bundled skill.
+Use synthetic examples. Leave credentials, real projects and machine configuration
+out of the release.
+
+## Release process
+
+CI checks branch pushes, pull requests and release tags. The release workflow only
+publishes for the public `inode64/ui-spec` repository. A push to a branch runs tests
+without publishing. Protect the `release` environment and restrict who can push release tags.
+
+1. Update the version in the package and lockfile, check the changelog and run the
+   checks above. Review `npm pack --dry-run` and the author email on the release commit.
+2. Push a stable tag matching the package version, such as `v1.0.0`, on the reviewed
+   public commit. Once CI passes, the workflow attaches the npm archive to a GitHub Release.
+3. For the first release, leave the `NPM_TRUSTED_PUBLISHING` variable unset.
+   Download the archive, verify its contents and publish it from an authorized npm
+   account using `npm publish ./inode64-ui-spec-1.0.0.tgz --access public`.
+4. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+   for GitHub Actions, owner `inode64`, repository `ui-spec`, workflow `release.yml`,
+   environment `release`. Allow direct publishing. Set the GitHub repository
+   variable `NPM_TRUSTED_PUBLISHING` to `true`. Subsequent stable tags publish the
+   same archive to npm with provenance and attach it to the GitHub Release.
+
+## Further reading
+
+- [Loading the inspector](docs/integration.md)
+- [File format and editing](docs/format.md)
+- [Server API and checks](docs/server.md)
+- [Working with an AI assistant](docs/agent-workflow.md)
+- [Testing and verification](docs/verification.md)

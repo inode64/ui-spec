@@ -1,0 +1,73 @@
+// The launcher supplies the session key only in the worker's copy.
+const { site, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
+const { runtime } = globalThis.chrome;
+const auth =
+  /\/(?:login|log-in|signin|sign-in|register|signup|sign-up|logout|oidc|oauth2?|sso|2fa|mfa|totp|reset-password)(?:\/|$)/i;
+
+function allowed(url) {
+  if (url.origin !== site) return false;
+  let path;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return false;
+  }
+  return !auth.test(path) && !exclude.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+function service() {
+  const options = { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' };
+  const headers = { 'X-UI-Spec-Session': key };
+  runtime.onInstalled.addListener(() => fetch(`${endpoint}/ready`, { ...options, headers }));
+  runtime.onMessage.addListener(({ page, revision, body }, sender, reply) => {
+    // After pushState, sender.url can still name the login document. The content script checks the live path.
+    if (sender.id !== runtime.id || sender.frameId !== 0 || sender.origin !== site) return false;
+    const url = new URL(endpoint);
+    url.searchParams.set('page', page);
+    const request = { ...options, headers };
+    if (body !== undefined) {
+      url.searchParams.set('revision', revision);
+      request.method = 'POST';
+      request.headers = { ...headers, 'Content-Type': 'application/json' };
+      request.body = body;
+    }
+    fetch(url, request)
+      .then(async response => reply({ status: response.status, body: await response.text() }))
+      .catch(() => reply({ status: 503, body: JSON.stringify({ error: 'UI Spec server unavailable' }) }));
+    return true;
+  });
+}
+
+async function request(url, options) {
+  if (!allowed(location)) throw new Error('Inspector disabled on this page');
+  const { status, body } = await runtime.sendMessage({
+    page: url.searchParams.get('page'),
+    revision: url.searchParams.get('revision'),
+    body: options.body
+  });
+  return new Response(body, { status });
+}
+
+function inspect() {
+  // Chromium match patterns do not distinguish ports. Check the exact origin before mounting.
+  if (location.origin !== site) return;
+  let host;
+  function update() {
+    const enabled = allowed(location);
+    if (host) {
+      if (!enabled) window.UISpec.close();
+      host.style.display = enabled ? '' : 'none';
+    } else if (enabled && !document.getElementById('uispec-host')) {
+      window.UISpecConfig = { endpoint: '/ui-spec' };
+      globalThis.startOverlay(request);
+      host = document.getElementById('uispec-host');
+      if (panel === 'open') window.UISpec.open();
+    }
+  }
+  update();
+  window.navigation?.addEventListener('currententrychange', update);
+  addEventListener('pageshow', update);
+}
+
+if (typeof document === 'undefined') service();
+else inspect();

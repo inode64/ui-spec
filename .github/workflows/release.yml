@@ -1,0 +1,46 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    if: github.repository == 'inode64/ui-spec' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the release tag and build the archive
+        run: |
+          test "$(node -p "require('./package.json').name")" = '@inode64/ui-spec'
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          archive=$(npm pack --ignore-scripts --silent)
+          test "$archive" = "inode64-ui-spec-${GITHUB_REF_NAME#v}.tgz"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Publish to npm using the configured trusted publisher
+        if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+        run: npm publish "./$ARCHIVE" --ignore-scripts --access public --provenance
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "./$ARCHIVE" --verify-tag --generate-notes

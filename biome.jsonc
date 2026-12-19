@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    // The helper writes the specifications, so their layout is whatever it produces. `npm run check` validates them.
+    "includes": ["**", "!ui-spec"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "none",
+      "arrowParentheses": "asNeeded",
+      // A table of names keeps every key quoted, also the one that would not need it.
+      "quoteProperties": "preserve"
+    }
+  },
+  "html": { "formatter": { "enabled": true } },
+  // The Markdown formatter of Biome 2.6 takes the front matter of SKILL.md for text and breaks it.
+  "markdown": { "formatter": { "enabled": false }, "linter": { "enabled": false } },
+  "linter": {
+    "rules": {
+      "correctness": {
+        // Nothing else reads these scripts before a browser does: there is no build step and no type checker.
+        "noUndeclaredVariables": "error",
+        "noUnusedFunctionParameters": "error"
+      },
+      // Biome only suggests this one, and a suggestion does not fail the check.
+      "style": { "useTemplate": "error" }
+    }
+  },
+  "overrides": [
+    {
+      // Browsers load these as classic scripts, where the directive is what turns strict mode on. Biome reads
+      // "type": "module" in package.json and takes every .js file for a module.
+      "includes": ["skills/ui-spec/scripts/ui-spec-overlay.js", "demo/*.js"],
+      "linter": { "rules": { "suspicious": { "noRedundantUseStrict": "off" } } }
+    }
+  ]
+}

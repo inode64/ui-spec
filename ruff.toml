@@ -1,0 +1,44 @@
+line-length = 120
+# The helper has to run on the oldest Python that the documentation supports.
+target-version = "py310"
+
+[lint]
+select = [
+    "A",    # names that shadow a builtin
+    "B",    # likely bugs
+    "BLE",  # handlers that catch every exception
+    "C4",   # comprehensions
+    "C90",  # complexity
+    "E",    # pycodestyle errors
+    "F",    # Pyflakes
+    "FURB", # modern equivalents
+    "I",    # import order
+    "N",    # naming
+    "PERF", # needless work in loops
+    "PIE",  # needless code
+    "PL",   # Pylint
+    "PTH",  # pathlib instead of os.path
+    "RET",  # return statements
+    "RUF",  # Ruff's own rules
+    "S",    # security
+    "SIM",  # simplifications
+    "UP",   # idioms of the target Python
+    "W",    # pycodestyle warnings
+]
+# A width or a status code is clearer in the comparison itself than behind a name.
+ignore = ["PLR2004"]
+# The panel writes its width ranges with an en dash, and the tests quote them.
+allowed-confusables = ["–"]
+
+[lint.pep8-naming]
+# http.server finds the handler of a request by the name do_METHOD.
+extend-ignore-names = ["do_*"]
+
+# Each limit sits at the largest function there is today, so that none grows past it.
+[lint.mccabe]
+max-complexity = 13
+
+[lint.pylint]
+max-branches = 14
+max-returns = 8
+max-statements = 55

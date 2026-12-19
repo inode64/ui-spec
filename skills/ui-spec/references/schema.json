@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UI Spec v1",
+  "description": "A page or shared project specification. Run ui-spec check for cross-field and file name validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "page"],
+  "properties": {
+    "version": { "const": 1 },
+    "page": {
+      "description": "Application route or @global for shared elements.",
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(?:@global|/[^\\u0000-\\u001F\\u007F-\\u009F]*)$"
+    },
+    "breakpoints": { "$ref": "#/$defs/breakpoints" },
+    "elements": {
+      "type": "object",
+      "propertyNames": { "pattern": "\\S" },
+      "additionalProperties": { "$ref": "#/$defs/element" }
+    }
+  },
+  "$defs": {
+    "breakpoints": {
+      "type": "object",
+      "description": "Minimum widths in CSS pixels. The inspector and ui-spec check also enforce tablet < desktop. Widths below tablet are mobile.",
+      "required": ["tablet", "desktop"],
+      "additionalProperties": false,
+      "properties": {
+        "tablet": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 },
+        "desktop": { "type": "integer", "minimum": 2, "maximum": 9007199254740991 }
+      }
+    },
+    "texts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "element": {
+      "type": "object",
+      "required": ["selector"],
+      "additionalProperties": false,
+      "properties": {
+        "selector": { "type": "string", "pattern": "\\S" },
+        "view": { "type": "string" },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "breakpoints": { "$ref": "#/$defs/breakpoints" },
+        "devices": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mobile": { "type": "string" },
+            "tablet": { "type": "string" },
+            "desktop": { "type": "string" },
+            "touch": { "type": "string" },
+            "print": { "type": "string" }
+          }
+        },
+        "rules": { "$ref": "#/$defs/texts", "description": "Permanent instructions for the AI in natural language." },
+        "chat": { "$ref": "#/$defs/texts", "description": "Pending actions that start from this element in the UI." },
+        "before": {
+          "type": "object",
+          "description": "Original values for pending edits. Null means the field was absent.",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "description": { "$ref": "#/$defs/oldText" },
+            "breakpoints": { "anyOf": [{ "$ref": "#/$defs/breakpoints" }, { "type": "null" }] },
+            "devices": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "mobile": { "$ref": "#/$defs/oldText" },
+                "tablet": { "$ref": "#/$defs/oldText" },
+                "desktop": { "$ref": "#/$defs/oldText" },
+                "touch": { "$ref": "#/$defs/oldText" },
+                "print": { "$ref": "#/$defs/oldText" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "oldText": { "type": ["string", "null"], "minLength": 1 }
+  }
+}

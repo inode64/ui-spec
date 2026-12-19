@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout · UI Spec demo</title>
+    <link rel="stylesheet" href="demo.css">
+  </head>
+  <body>
+    <h1>Checkout</h1>
+    <p class="hint">
+      Open http://127.0.0.1:4790/ and drag the UI Spec bookmarklet to your bookmarks bar. Click it on this page.
+    </p>
+    <form id="checkout">
+      <label for="amount"
+        >Amount (€)
+        <input id="amount" type="number" min="0" step="0.01" value="30">
+      </label>
+      <label for="discount"
+        >Discount (%)
+        <input id="discount" type="number" min="0" max="100" value="10">
+      </label>
+      <p class="total">
+        Total: <strong><output id="total" for="amount discount">27.00</output></strong> €
+      </p>
+      <p id="empty-note" class="note" hidden>Enter an amount to pay.</p>
+      <button id="pay" type="submit">Pay</button>
+    </form>
+    <nav class="hint" aria-label="Demo pages">
+      <a href="/">Bookmarklet</a> · <a href="/with-script.html">Script tag</a> ·
+      <a href="/strict-csp.html">Strict CSP</a> · <a href="/tabs.html">Tabs</a>
+    </nav>
+    <script src="demo.js"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+# UI Spec: edited with the UI Spec overlay or by hand.
+# rules = permanent instructions · chat and before = pending requests
+version: 1
+page: '@global'
+breakpoints:
+  tablet: 768
+  desktop: 1024
+elements:
+  total:
+    selector: '#total'
+    label: Total
+    description: Recalculate the total when the amount or discount changes.
+    rules:
+      - Always display the total with two decimal places.

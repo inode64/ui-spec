@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tabbed checkout · UI Spec demo</title>
+    <link rel="stylesheet" href="demo.css">
+  </head>
+  <body>
+    <h1>Tabbed checkout</h1>
+    <p class="hint">Both tabs share one page. UI Spec records which tab contains the selected element.</p>
+    <div class="tabs" role="tablist" aria-label="Order">
+      <button id="tab-payment" type="button" role="tab" aria-selected="true" aria-controls="panel-payment">
+        Payment
+      </button>
+      <button id="tab-shipping" type="button" role="tab" aria-selected="false" aria-controls="panel-shipping">
+        Shipping
+      </button>
+    </div>
+    <section id="panel-payment" role="tabpanel" aria-labelledby="tab-payment">
+      <form id="checkout">
+        <label for="amount"
+          >Amount (€)
+          <input id="amount" type="number" min="0" step="0.01" value="30">
+        </label>
+        <label for="discount"
+          >Discount (%)
+          <input id="discount" type="number" min="0" max="100" value="10">
+        </label>
+        <p class="total">Total: <output id="total" for="amount discount">27.00</output> €</p>
+        <p id="empty-note" class="note" hidden>Enter an amount to pay.</p>
+        <button id="pay" type="submit">Pay</button>
+      </form>
+    </section>
+    <section id="panel-shipping" role="tabpanel" aria-labelledby="tab-shipping" hidden>
+      <form id="shipping-form">
+        <label for="shipping"
+          >Delivery method
+          <select id="shipping">
+            <option value="home">Home delivery</option>
+            <option value="pickup">Store pickup</option>
+          </select>
+        </label>
+        <p id="pickup-note" class="note" hidden>You can pick up your order in store starting tomorrow.</p>
+      </form>
+    </section>
+    <nav class="hint" aria-label="Demo pages">
+      <a href="/">Bookmarklet</a> · <a href="/with-script.html">Script tag</a> ·
+      <a href="/strict-csp.html">Strict CSP</a> · <a href="/tabs.html">Tabs</a>
+    </nav>
+    <script src="demo.js"></script>
+    <script src="tabs.js"></script>
+    <!-- Use this tag only in development because the local server writes to ui-spec/. -->
+    <script src="http://127.0.0.1:4790/ui-spec-overlay.js" data-endpoint="http://127.0.0.1:4790/ui-spec" defer></script>
+  </body>
+</html>

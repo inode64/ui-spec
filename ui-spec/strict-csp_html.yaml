@@ -1,0 +1,25 @@
+# UI Spec: edited with the UI Spec overlay or by hand.
+# rules = permanent instructions · chat and before = pending requests
+version: 1
+page: /strict-csp.html
+breakpoints:
+  tablet: 768
+  desktop: 1024
+elements:
+  empty-note:
+    selector: '#empty-note'
+    label: Empty amount note
+    rules:
+      - Show this note when the amount is zero or empty.
+  pay:
+    selector: '#pay'
+    label: Pay button
+    description: Sends the payment. Primary button of the form.
+    devices:
+      mobile: Full width below the total
+      desktop: Left aligned, natural width
+      touch: At least 44px high, easy to tap
+      print: Hidden, a printed page cannot pay
+    rules:
+      - Hide the payment button when the amount is zero or empty.
+      - Disable the payment button for discounts above 50%.

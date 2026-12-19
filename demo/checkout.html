@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gift card checkout · UI Spec demo</title>
+    <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 2rem 1rem;
+      background: #edf2ef;
+      color: #132d29;
+      font:
+        16px / 1.45 system-ui,
+        sans-serif;
+    }
+    @media (min-width: 701px) {
+      body {
+        margin-right: 400px;
+      }
+    }
+    main {
+      max-width: 30rem;
+      margin: auto;
+    }
+    h1 {
+      font-size: 2rem;
+      letter-spacing: -0.045em;
+      margin: 0.6rem 0 1rem;
+    }
+    small {
+      color: #45605b;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.13em;
+    }
+    form {
+      padding: clamp(1rem, 3vw, 2rem);
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 8px 32px #123b3010;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+    }
+    .fields {
+      display: flex;
+      gap: 1rem;
+      margin: 1.5rem 0;
+    }
+    label {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    input {
+      width: 100%;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border: 1px solid #a7bbb6;
+      border-radius: 8px;
+      font:
+        1rem system-ui,
+        sans-serif;
+    }
+    .total {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid #dae3df;
+      padding-top: 1rem;
+    }
+    strong {
+      font-size: 1.4rem;
+    }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 9px;
+      background: #11644e;
+      color: white;
+      font: inherit;
+      font-weight: 600;
+      padding: 12px;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #687571;
+    }
+    .hint {
+      margin: 1rem 0;
+      font-size: 0.92rem;
+      color: #36544d;
+    }
+    </style>
+    <script defer src="/overlay.js"></script>
+    <script defer src="/demo.js" data-inspect></script>
+  </head>
+  <body>
+    <main>
+      <small>UI SPEC / INTERACTIVE DEMO</small>
+      <h1>Gift card checkout</h1>
+      <form id="checkout">
+        <svg viewBox="0 0 420 150" role="img" aria-label="Alpine gift card">
+          <rect width="420" height="150" fill="#b9e3ce" />
+          <circle cx="322" cy="56" r="36" fill="#fff1a7" />
+          <path d="M0 94 88 77 165 94 257 30 302 74 358 48 420 87V150H0Z" fill="#61ad91" />
+          <path d="m222 54 35-24 26 25-18-8-7 9-10-12Z" fill="#f3fcf4" />
+          <path d="M0 96 48 88 220 124 330 79 370 87 420 66V150H0Z" fill="#277863" />
+          <path d="M0 119Q130 90 248 132L420 94V150H0Z" fill="#104b42" />
+          <text x="23" y="46" font-family="Georgia, serif" font-size="32" fill="#103b31">Alpine</text>
+          <text x="25" y="68" letter-spacing="3" font-size="10" font-weight="700" fill="#103b31">GIFT CARD</text>
+        </svg>
+        <div class="fields">
+          <label>Amount (€)<input id="amount" type="number" min="0" step="0.01" value="30"></label>
+          <label>Discount (%)<input id="discount" type="number" min="0" max="100" value="10"></label>
+        </div>
+        <p class="total">
+          Total <strong>€<output id="total" for="amount discount">27.00</output></strong>
+        </p>
+        <p id="empty-note" hidden>Enter an amount to pay.</p>
+        <button id="pay" type="submit">Pay now</button>
+      </form>
+      <p class="hint">
+        Choose <b>Select element</b>, click <b>Pay now</b> and add a request in <b>Chat</b>. No payment is processed.
+        Changes stay in this browser.
+      </p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,34 @@
+# UI Spec: edited with the UI Spec overlay or by hand.
+# rules = permanent instructions · chat and before = pending requests
+version: 1
+page: /
+breakpoints:
+  tablet: 768
+  desktop: 1024
+elements:
+  empty-note:
+    selector: '#empty-note'
+    label: Empty amount note
+    description: Explain why the payment button is hidden and how to enable it.
+    rules:
+      - Show this note when the amount is zero or empty.
+  pay:
+    selector: '#pay'
+    label: Pay button
+    description: Submit the checkout form. The demo prevents a real payment.
+    breakpoints:
+      tablet: 768
+      desktop: 1200
+    devices:
+      mobile: Full width below the total
+      tablet: Natural width at the start of the row
+      desktop: Left aligned, natural width
+      touch: At least 44px high, easy to tap
+      print: Hidden, a printed page cannot pay
+    rules:
+      - Hide the payment button when the amount is zero or empty.
+      - Disable the payment button for discounts above 50%.
+  total:
+    selector: '#total'
+    label: Total
+    description: Show the total in bold.

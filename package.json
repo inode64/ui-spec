@@ -1,0 +1,74 @@
+{
+  "name": "@inode64/ui-spec",
+  "version": "1.0.0",
+  "description": "Annotate web interfaces and share UI changes with any AI assistant through prompts or YAML files.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/inode64/ui-spec.git"
+  },
+  "homepage": "https://github.com/inode64/ui-spec#readme",
+  "bugs": {
+    "url": "https://github.com/inode64/ui-spec/issues"
+  },
+  "type": "module",
+  "keywords": [
+    "ui-spec",
+    "agent-skills",
+    "ai-assistant",
+    "yaml",
+    "developer-tools",
+    "ui-testing"
+  ],
+  "files": [
+    "src/index.js",
+    "src/index.d.ts",
+    "src/cli.js",
+    "src/demo.js",
+    "demo/checkout.html",
+    "demo/demo.css",
+    "demo/demo.js",
+    "demo/index.html",
+    "demo/strict-csp.html",
+    "demo/tabs.html",
+    "demo/tabs.js",
+    "demo/with-script.html",
+    "CONTRIBUTING.md",
+    "docs/*.md",
+    "docs/images/checkout.png",
+    "docs/images/export.png",
+    "examples/pending/checkout.yaml",
+    "skills/ui-spec/SKILL.md",
+    "skills/ui-spec/agents/openai.yaml",
+    "skills/ui-spec/references/*.md",
+    "skills/ui-spec/references/schema.json",
+    "skills/ui-spec/scripts/ui-spec-overlay.js",
+    "skills/ui-spec/scripts/ui-spec-browser.js",
+    "skills/ui-spec/scripts/ui-spec.py"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./overlay.js": "./skills/ui-spec/scripts/ui-spec-overlay.js",
+    "./schema.json": "./skills/ui-spec/references/schema.json"
+  },
+  "bin": {
+    "ui-spec": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test tests/package.test.js",
+    "check": "node src/cli.js check",
+    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check .",
+    "format": "biome format --write . && ruff format .",
+    "serve": "node src/cli.js serve",
+    "demo": "node src/cli.js demo"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
+  }
+}

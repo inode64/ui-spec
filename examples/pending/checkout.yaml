@@ -1,0 +1,15 @@
+# Example only. Keep these tasks outside the application's ui-spec directory.
+version: 1
+page: /checkout
+elements:
+  amount:
+    selector: "#amount"
+    rules:
+      - Mantén siempre dos decimales.
+    chat:
+      - Añade un boton a la derecha para recalcular el importe
+    devices:
+      mobile: Full width
+    before:
+      devices:
+        mobile: Align right

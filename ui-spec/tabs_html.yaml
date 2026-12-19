@@ -1,0 +1,20 @@
+# UI Spec: edited with the UI Spec overlay or by hand.
+# rules = permanent instructions · chat and before = pending requests
+version: 1
+page: /tabs.html
+breakpoints:
+  tablet: 768
+  desktop: 1024
+elements:
+  pay:
+    selector: '#pay'
+    view: '#panel-payment'
+    label: Pay button
+    rules:
+      - Hide the payment button when the amount is zero or empty.
+  pickup-note:
+    selector: '#pickup-note'
+    view: '#panel-shipping'
+    label: Pickup note
+    rules:
+      - Show the pickup note when the customer chooses pickup.
