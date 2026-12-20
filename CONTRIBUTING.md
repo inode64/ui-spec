@@ -113,7 +113,8 @@ The site uses the same checkout and inspector as the npm demo.
 
 ## Release process
 
-CI checks branch pushes, pull requests and release tags. The release workflow only
+CI checks branch pushes, pull requests and release tags. A second job runs the Node tests on
+Node.js 22 and Python 3.10, the oldest versions that the package supports. The release workflow only
 publishes for the public `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
 Protect the `release` environment and restrict who can push release tags.
 

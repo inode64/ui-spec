@@ -18,6 +18,25 @@ class Schema(unittest.TestCase):
         Draft202012Validator.check_schema(schema)
         cls.validator = Draft202012Validator(schema)
 
+    def test_fields_and_limits_match_the_helper(self):
+        schema = self.validator.schema
+        widths = schema["$defs"]["breakpoints"]["properties"]
+        element = schema["$defs"]["element"]["properties"]
+        before = element["before"]["properties"]
+        for name, fields, keys in (
+            ("document", schema["properties"], uispec.TOP_KEYS),
+            ("breakpoints", widths, uispec.BREAKPOINT_KEYS),
+            ("element", element, uispec.ELEMENT_KEYS),
+            ("devices", element["devices"]["properties"], uispec.DEVICE_KEYS),
+            ("before", before, uispec.BEFORE_KEYS),
+            ("before.devices", before["devices"]["properties"], uispec.DEVICE_KEYS),
+        ):
+            with self.subTest(name):
+                self.assertCountEqual(fields, keys)
+        self.assertEqual(schema["properties"]["version"]["const"], uispec.VERSION)
+        self.assertEqual(schema["properties"]["page"]["maxLength"], uispec.PAGE_LIMIT)
+        self.assertEqual(widths["desktop"]["maximum"], uispec.MAX_WIDTH)
+
     def test_examples_and_pending_fields(self):
         for path in (ROOT / "ui-spec").glob("*.yaml"):
             with self.subTest(path=path):

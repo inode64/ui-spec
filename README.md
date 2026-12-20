@@ -35,6 +35,7 @@ The next run can use a different port and therefore a different storage area.
 ## Install in your project
 
 Install the [npm package](https://www.npmjs.com/package/@inode64/ui-spec) in your application.
+It needs Node.js 22 or later.
 
 ```sh
 npm install --save-dev @inode64/ui-spec

@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "module": "nodenext", "noEmit": true, "strict": true },
+  "compilerOptions": { "module": "nodenext", "noEmit": true, "resolveJsonModule": true, "strict": true },
   "include": ["tests/types.ts"]
 }

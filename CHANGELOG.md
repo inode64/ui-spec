@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Declare Node.js 22 as the oldest supported version in `package.json`.
+
 ## 1.0.0
 
 First release of UI Spec and the version 1 document format.

@@ -57,6 +57,9 @@
   "bin": {
     "ui-spec": "src/cli.js"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test tests/package.test.js",
     "check": "node src/cli.js check",
