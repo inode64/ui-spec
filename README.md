@@ -8,6 +8,9 @@ selector, page and instructions together. Saving never calls a model.
 
 ![A checkout with Pay now selected and a request to show the total on the button](docs/images/checkout.png)
 
+Using OpenChamber? [Review saved changes in your chat draft](https://github.com/inode64/openchamber-ui-spec)
+and select only the requests you want to send.
+
 ## Quick start
 
 Try the [sample checkout](https://inode64.github.io/ui-spec/demo/) in your browser.
