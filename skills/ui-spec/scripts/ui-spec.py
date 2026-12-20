@@ -19,6 +19,7 @@ import unicodedata
 from contextlib import ExitStack, contextmanager
 from http import HTTPStatus
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 try:
@@ -472,8 +473,19 @@ def read_document(path, page):
     return spec, revision_of(data)
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # http.server types the server of a handler as a plain BaseServer, which has none of these.
+    display_dir: Path
+    spec_dir: Path
+    origins: frozenset[str]
+    browser_key: str | None
+    browser_ready: threading.Event
+    base: str
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "ui-spec"
+    server: Server
     cors = None
 
     def route(self):
@@ -482,7 +494,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if (self.headers.get("Host") or "").lower() not in (f"{HOST}:{port}", f"{LOCALHOST}:{port}"):
             return self.fail(HTTPStatus.FORBIDDEN, f"use {self.server.base}")
         if self.server.browser_key:
-            return self.browser_request()
+            return self.browser_request(self.server.browser_key)
         origin = self.headers.get("Origin")
         if origin is not None:
             if not allowed_origin(origin, self.server.origins):
@@ -501,10 +513,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.server.browser_key:
             super().log_request(code, size)
 
-    def browser_request(self):
+    def browser_request(self, expected):
         # Even localhost pages accepted by serve must not access the private browser session.
         key = self.headers.get("X-UI-Spec-Session", "")
-        if not key.isascii() or not secrets.compare_digest(key, self.server.browser_key):
+        if not key.isascii() or not secrets.compare_digest(key, expected):
             return self.fail(HTTPStatus.FORBIDDEN, "browser session required")
         url = urlsplit(self.path)
         if self.command == "GET" and url.path == SPEC_PATH + "/ready":
@@ -566,10 +578,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # str.isdigit alone also accepts characters that int() rejects, such as "²".
         if length is None or not (length.isascii() and length.isdigit()):
             return self.fail(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required")
-        length = int(length)
-        if length > BODY_LIMIT:
+        size = int(length)
+        if size > BODY_LIMIT:
             return self.fail(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, too_large("the spec"))
-        raw = self.rfile.read(length)
+        raw = self.rfile.read(size)
         try:
             spec = normalize(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_mapping))
             if spec["page"] != page:
@@ -612,7 +624,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def make_server(spec_dir, port=DEFAULT_PORT, origins=()):
-    server = http.server.ThreadingHTTPServer((HOST, port), Handler)
+    server = Server((HOST, port), Handler)
     server.display_dir = Path(spec_dir)
     server.spec_dir = server.display_dir.resolve()
     server.origins = frozenset(origins)
@@ -937,7 +949,7 @@ def spec_paths(folder, page=None):
 
 def check(args):
     folder = Path(args.dir)
-    report = {"version": 1, "files": [], "errors": [], "warnings": []}
+    report: dict[str, Any] = {"version": 1, "files": [], "errors": [], "warnings": []}
     try:
         paths = spec_paths(folder)
     except (OSError, SpecError) as err:
@@ -1036,7 +1048,8 @@ def prompt_order(key):
 
 def matching_context(targets, others):
     # A missing view applies across views. Explicitly different views identify distinct controls.
-    project, page = {}, {}
+    project: dict[tuple[str, str], set[str | None]] = {}
+    page: dict[tuple[str, str], set[str | None]] = {}
     for spec, key, item, _ in targets:
         index = project if spec["page"] == PROJECT else page
         for identity in (("key", key), ("selector", item["selector"])):
@@ -1058,7 +1071,8 @@ def prompt_lines(folder, page, docs, *, compact=False):
         files.append(f"Page: `{display_name(folder / file_name(page))}`")
     yield " · ".join(files)
     yield r"In annotations, `\n` represents a line break and `\\` represents one backslash."
-    targets, others = [], []
+    targets: list[tuple[dict, str, dict, list]] = []
+    others: list[tuple[dict, str, dict, list]] = []
     for spec in docs:
         for key in sorted(spec["elements"], key=prompt_order):
             item = spec["elements"][key]

@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "module": "nodenext", "noEmit": true, "strict": true },
+  "include": ["tests/types.ts"]
+}

@@ -28,17 +28,28 @@ available ports and exercises the bundled demo at mobile, tablet and desktop wid
 | --- | --- | --- |
 | Python | [Ruff](https://docs.astral.sh/ruff/) | `ruff.toml` |
 | JavaScript, TypeScript, JSON, CSS, HTML and YAML | [Biome](https://biomejs.dev/) | `biome.jsonc` |
+| Markdown | [rumdl](https://rumdl.dev/) | `.rumdl.toml` |
+| Shell | [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh) | `.editorconfig` |
+| GitHub Actions workflows | [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/) | None |
 
 A line holds up to 120 columns. Python uses four spaces and double quotes. JavaScript
 uses two spaces, single quotes, semicolons and no trailing commas. `.editorconfig` gives
 an editor the same basics.
 
-Both linters can repair part of what they report: run `npx biome check --write .` and
+Biome and Ruff can repair part of what they report: run `npx biome check --write .` and
 `ruff check --fix .`. Silence a finding only on its own line and with the reason.
 
-Two kinds of file stay as they are written. The helper lays out the specifications in
-`ui-spec/`, and `npm run check` validates them. Biome 2.6 breaks the front matter of
-`SKILL.md`, so Markdown has no formatter.
+`npm run lint` also checks types. [mypy](https://mypy-lang.org/) reads the helper and `scripts/` as
+Python 3.10, with the settings in `mypy.ini`. TypeScript compiles `tests/types.ts`, which uses the
+published declarations through the package name, with the settings in `tsconfig.json`. Neither
+reads the inspector, the launcher or the other tests, which carry no type annotations.
+
+`package.json` pins Biome and TypeScript. `requirements-dev.txt` pins the other tools, so run
+the checks inside the virtual environment.
+
+The specifications in `ui-spec/` stay as they are written. The helper lays them out, and
+`npm run check` validates them. Biome 2.6 breaks the front matter of `SKILL.md`, so rumdl
+formats Markdown.
 
 ## Try the demo
 

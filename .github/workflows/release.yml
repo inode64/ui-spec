@@ -10,7 +10,8 @@ concurrency: release-${{ github.ref }}
 
 jobs:
   test:
-    uses: ./.github/workflows/ci.yml
+    # zizmor asks for the $/ form of this path, and actionlint 1.7.12 rejects it.
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
   release:
     needs: test

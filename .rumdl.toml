@@ -1,0 +1,7 @@
+[global]
+# A table row cannot be wrapped, so Markdown has no width limit here or in .editorconfig.
+disable = ["MD013"]
+
+[MD033]
+# The README folds its second screenshot behind a summary.
+allowed-elements = ["details", "summary"]
