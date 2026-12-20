@@ -21,7 +21,8 @@
   "linter": {
     "rules": {
       "correctness": {
-        // Nothing else reads these scripts before a browser does: there is no build step and no type checker.
+        // There is no build step, and the type checker reads only some of these scripts: the others reach a
+        // browser unread.
         "noUndeclaredVariables": "error",
         "noUnusedFunctionParameters": "error"
       },

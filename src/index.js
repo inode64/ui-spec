@@ -1,8 +1,12 @@
+/** @import { UISpec, UISpecOptions } from '@inode64/ui-spec' */
+
 let loading;
 
 /**
  * Load the same inspector as the classic script, once per page. Keeping the
  * import inside the function also lets server-rendered apps import this module.
+ * @param {UISpecOptions} [options]
+ * @returns {Promise<UISpec>}
  */
 export async function initUISpec(options = {}) {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -13,7 +17,8 @@ export async function initUISpec(options = {}) {
     loading = import('../skills/ui-spec/scripts/ui-spec-overlay.js');
   }
   await loading;
-  const api = window.UISpec;
+  // The inspector has set it by the time its module finishes loading.
+  const api = /** @type {UISpec} */ (window.UISpec);
   await api.ready;
   return api;
 }

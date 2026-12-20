@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Local UI Spec v1 server and validator for project and page files."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import html
@@ -16,11 +18,13 @@ import sys
 import tempfile
 import threading
 import unicodedata
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from types import FrameType
+from typing import Any, NoReturn, TypedDict, cast
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 try:
     import yaml
@@ -65,8 +69,48 @@ HEADER = (
     "# rules = permanent instructions · chat and before = pending requests\n"
 )
 
+
+class Breakpoints(TypedDict):
+    tablet: int
+    desktop: int
+
+
+class Before(TypedDict, total=False):
+    description: str | None
+    breakpoints: Breakpoints | None
+    devices: dict[str, str | None]
+
+
+# NotRequired would mark the optional fields in one class, but it needs Python 3.11.
+class _Selector(TypedDict):
+    selector: str
+
+
+class Element(_Selector, total=False):
+    view: str
+    label: str
+    description: str
+    breakpoints: Breakpoints
+    devices: dict[str, str]
+    rules: list[str]
+    before: Before
+    chat: list[str]
+
+
+class _Page(TypedDict):
+    version: int
+    page: str
+    elements: dict[str, Element]
+
+
+class Spec(_Page, total=False):
+    """A document as normalize returns it."""
+
+    breakpoints: Breakpoints
+
+
 TOP_KEYS = ("version", "page", "breakpoints", "elements")
-DEFAULT_BREAKPOINTS = {"tablet": 768, "desktop": 1024}
+DEFAULT_BREAKPOINTS: Breakpoints = {"tablet": 768, "desktop": 1024}
 BREAKPOINT_KEYS = tuple(DEFAULT_BREAKPOINTS)
 # Mobile covers all widths below tablet.
 DEVICE_KEYS = ("mobile", *BREAKPOINT_KEYS, "touch", "print")
@@ -100,17 +144,17 @@ class Plain(str):
 # ---------- format ----------
 
 
-def file_name(page):
+def file_name(page: str) -> str:
     """Map each route to a single file name without path separators."""
     name = PROJECT if page == PROJECT else NAME_UNSAFE.sub("_", page.strip("/")) or "index"
     return name + EXTENSION
 
 
-def too_large(what):
+def too_large(what: str) -> str:
     return f"{what} is larger than {BODY_LIMIT >> 20} MiB"
 
 
-def valid_page(page):
+def valid_page(page: str) -> bool:
     return page == PROJECT or (
         page.startswith("/")
         and len(page.encode()) <= PAGE_LIMIT
@@ -118,7 +162,7 @@ def valid_page(page):
     )
 
 
-def from_yaml(text):
+def from_yaml(text: str) -> Any:
     """Read scalar text directly to avoid YAML 1.1 coercions such as no, on and 10:30."""
     try:
         root = yaml.compose(text, Loader=yaml.SafeLoader)
@@ -133,8 +177,8 @@ def from_yaml(text):
         raise SpecError("recursive or excessively nested YAML") from None
 
 
-def _unique_mapping(pairs):
-    out = {}
+def _unique_mapping(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
             raise SpecError(f"key {key!r} is repeated")
@@ -142,7 +186,7 @@ def _unique_mapping(pairs):
     return out
 
 
-def _from_node(node, budget):
+def _from_node(node: yaml.Node, budget: list[int]) -> Any:
     budget[0] -= 1
     if budget[0] < 0:
         raise SpecError(NODE_LIMIT_ERROR)
@@ -152,12 +196,14 @@ def _from_node(node, budget):
         return _unique_mapping((key.value, _from_node(value, budget)) for key, value in node.value)
     if isinstance(node, yaml.SequenceNode):
         return [_from_node(item, budget) for item in node.value]
-    if node.style is None:
-        return None if node.value in NULLS else Plain(node.value)
-    return node.value
+    # A composed node that is neither a mapping nor a sequence is a scalar.
+    scalar = cast(yaml.ScalarNode, node)
+    if scalar.style is None:
+        return None if scalar.value in NULLS else Plain(scalar.value)
+    return scalar.value
 
 
-def _mapping(value, where, allowed):
+def _mapping(value: object, where: str, allowed: Collection[str] | None) -> dict[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -170,7 +216,7 @@ def _mapping(value, where, allowed):
     return value
 
 
-def _integer(value, where):
+def _integer(value: object, where: str) -> int:
     if value is None:
         return 0
     # JSON true and false are integers in Python.
@@ -181,7 +227,7 @@ def _integer(value, where):
     raise SpecError(f"{where} must be a whole number")
 
 
-def _text(value, where):
+def _text(value: object, where: str) -> str:
     if value is None:
         return ""
     if isinstance(value, str):
@@ -191,8 +237,8 @@ def _text(value, where):
     raise SpecError(f"{where} must be text")
 
 
-def _text_fields(raw, names, where):
-    fields = {}
+def _text_fields(raw: Mapping[str, object], names: Iterable[str], where: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
     for name in names:
         value = _text(raw.get(name), f"{where}.{name}")
         if value:
@@ -200,7 +246,7 @@ def _text_fields(raw, names, where):
     return fields
 
 
-def _breakpoints(value, where):
+def _breakpoints(value: object, where: str) -> dict[str, Breakpoints]:
     if value is None:
         return {}
     raw = _mapping(value, where, BREAKPOINT_KEYS)
@@ -209,15 +255,15 @@ def _breakpoints(value, where):
         raise SpecError(f"{where} must satisfy 0 < tablet < desktop")
     if limits["desktop"] > MAX_WIDTH:
         raise SpecError(f"{where} must use integers up to {MAX_WIDTH}")
-    return {"breakpoints": limits}
+    return {"breakpoints": cast(Breakpoints, limits)}
 
 
-def _devices(value, where):
+def _devices(value: object, where: str) -> dict[str, str]:
     return _text_fields(_mapping(value, where, DEVICE_KEYS), DEVICE_KEYS, where)
 
 
-def _text_lists(raw, names, where):
-    fields = {}
+def _text_lists(raw: Mapping[str, object], names: Iterable[str], where: str) -> dict[str, list[str]]:
+    fields: dict[str, list[str]] = {}
     for name in names:
         items = raw.get(name)
         if items is None:
@@ -229,7 +275,7 @@ def _text_lists(raw, names, where):
     return fields
 
 
-def _old_text(value, where):
+def _old_text(value: object, where: str) -> str | None:
     if value is None:
         return None
     text = _text(value, where)
@@ -238,12 +284,12 @@ def _old_text(value, where):
     return text
 
 
-def _before(value, key):
+def _before(value: object, key: str) -> Before:
     path = f"{key}.before"
     raw = _mapping(value, path, BEFORE_KEYS)
     if not raw:
         raise SpecError(f"{path} must contain at least one field")
-    result = {}
+    result: Before = {}
     if "description" in raw:
         result["description"] = _old_text(raw["description"], f"{path}.description")
     if "breakpoints" in raw:
@@ -256,7 +302,7 @@ def _before(value, key):
     return result
 
 
-def _element(key, data):
+def _element(key: str, data: object) -> Element:
     raw = _mapping(data, f"element {key!r}", ELEMENT_KEYS)
     selector = _text(raw.get("selector"), f"{key}.selector")
     if not key.strip() or not selector.strip():
@@ -269,16 +315,16 @@ def _element(key, data):
         **_text_lists(raw, LIST_FIELDS, key),
         "before": _before(raw["before"], key) if "before" in raw else {},
     }
-    return {name: fields[name] for name in ELEMENT_KEYS if fields.get(name)}
+    return cast(Element, {name: fields[name] for name in ELEMENT_KEYS if fields.get(name)})
 
 
-def _natural(key):
+def _natural(key: str) -> list[int | str]:
     # Natural order keeps numbered keys such as item2 and item10 in sequence. The split leaves the digit runs
     # at odd positions; str.isdigit would also accept characters that int() rejects, such as "²".
     return [int(part) if index % 2 else part for index, part in enumerate(re.split(r"(\d+)", key))]
 
 
-def normalize(data):
+def normalize(data: object) -> Spec:
     """Validate a document and return its fields in canonical file order."""
     spec = _mapping(data, "the spec", TOP_KEYS)
     if _integer(spec.get("version"), "version") != VERSION:
@@ -290,20 +336,20 @@ def normalize(data):
 
     raw_elements = _mapping(spec.get("elements"), "elements", None)
     elements = {key: _element(key, raw_elements[key]) for key in sorted(raw_elements, key=_natural)}
-    return {"version": VERSION, "page": page, **limits, "elements": elements}
+    return cast(Spec, {"version": VERSION, "page": page, **limits, "elements": elements})
 
 
-def parse_yaml(text):
+def parse_yaml(text: str) -> Spec:
     return normalize(from_yaml(text))
 
 
 class SpecDumper(yaml.SafeDumper):
     # PyYAML passes indentless by name, so the override has to keep the argument that it discards.
-    def increase_indent(self, flow=False, indentless=False):  # noqa: ARG002
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:  # noqa: ARG002
         # Indent list entries under their field in the exported YAML.
         return super().increase_indent(flow, False)
 
-    def represent_str(self, data):
+    def represent_str(self, data: str) -> yaml.ScalarNode:
         # Outside double quotes PyYAML writes U+0085 as a line break, which reads back as a space.
         style = '"' if "\x85" in data else None
         return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
@@ -312,7 +358,7 @@ class SpecDumper(yaml.SafeDumper):
 SpecDumper.add_representer(str, SpecDumper.represent_str)
 
 
-def _node_count(value):
+def _node_count(value: object) -> int:
     # Match _from_node: count each container and scalar value, excluding mapping keys.
     if isinstance(value, dict):
         value = value.values()
@@ -321,7 +367,7 @@ def _node_count(value):
     return 1 + sum(_node_count(item) for item in value)
 
 
-def _dump_yaml(spec):
+def _dump_yaml(spec: Spec) -> str:
     if _node_count(spec) > NODE_LIMIT:
         raise SpecError(NODE_LIMIT_ERROR)
     body = yaml.dump(
@@ -330,11 +376,11 @@ def _dump_yaml(spec):
     return HEADER + body
 
 
-def encode(spec):
+def encode(spec: object) -> str:
     return _dump_yaml(normalize(spec))
 
 
-def positional(selector):
+def positional(selector: str) -> bool:
     """Structural selectors can point to different elements after a reorder."""
     return not STABLE_SELECTOR.fullmatch(CSS_ESCAPE.sub("_", selector.strip()))
 
@@ -342,7 +388,7 @@ def positional(selector):
 # ---------- server ----------
 
 
-def normalize_origin(value):
+def normalize_origin(value: str) -> str:
     try:
         parts = urlsplit(value)
         port = parts.port
@@ -357,7 +403,7 @@ def normalize_origin(value):
     return f"{parts.scheme}://{authority}"
 
 
-def allowed_origin(origin, extra):
+def allowed_origin(origin: str, extra: Collection[str]) -> bool:
     if origin in extra:
         return True
     try:
@@ -370,7 +416,7 @@ def allowed_origin(origin, extra):
     return host in (LOCALHOST, HOST, "::1") or host.endswith((".localhost", ".test"))
 
 
-def bookmarklet(base):
+def bookmarklet(base: str) -> str:
     return (
         "javascript:(()=>{if(window.UISpec){UISpec.open();return}"
         "const s=document.createElement('script');"
@@ -379,11 +425,11 @@ def bookmarklet(base):
     )
 
 
-def script_tag(base):
+def script_tag(base: str) -> str:
     return f'<script src="{base}{OVERLAY_PATH}" data-endpoint="{base}{SPEC_PATH}" defer></script>'
 
 
-def index_page(base, spec_dir):
+def index_page(base: str, spec_dir: Path) -> str:
     mark = html.escape(bookmarklet(base), quote=True)
     tag = html.escape(script_tag(base))
     folder = html.escape(str(spec_dir))
@@ -407,7 +453,7 @@ a.mark{{display:inline-block;padding:.4rem .8rem;background:#111;color:#fff;bord
 
 
 @contextmanager
-def staged_write(path, data):
+def staged_write(path: Path, data: bytes) -> Iterator[Path]:
     """Keep the replacement on the same filesystem and hold the shared writer lock."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
@@ -428,13 +474,13 @@ def staged_write(path, data):
         Path(temporary).unlink(missing_ok=True)
 
 
-def require_revision(path, page, expected):
+def require_revision(path: Path, page: str, expected: str) -> None:
     _, revision = read_document(path, page)
     if revision != expected:
         raise ConflictError("file changed, read it again before writing")
 
 
-def write_atomic(path, page, temporary, expected):
+def write_atomic(path: Path, page: str, temporary: Path, expected: str) -> None:
     # External editors may ignore the lock, so recheck even after a batch preflight.
     require_revision(path, page, expected)
     temporary.replace(path)
@@ -444,16 +490,16 @@ class ConflictError(SpecError):
     """A file belongs to another route or changed since it was read."""
 
 
-def display_name(path):
+def display_name(path: Path) -> str:
     # Relative paths are usable from the caller's checkout. Keep private absolute prefixes out of prompts and HTTP.
     return (Path(path.parent.name) / path.name if path.is_absolute() else path).as_posix()
 
 
-def revision_of(data):
+def revision_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def read_limited(path, what):
+def read_limited(path: Path, what: str) -> bytes:
     with path.open("rb") as file:
         data = file.read(BODY_LIMIT + 1)
     if len(data) > BODY_LIMIT:
@@ -461,12 +507,12 @@ def read_limited(path, what):
     return data
 
 
-def read_file(path):
+def read_file(path: Path) -> tuple[Spec, bytes]:
     data = read_limited(path, "the file")
     return parse_yaml(data.decode("utf-8")), data
 
 
-def read_document(path, page):
+def read_document(path: Path, page: str) -> tuple[Spec | None, str]:
     try:
         spec, data = read_file(path)
     except FileNotFoundError:
@@ -491,7 +537,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server: Server
     cors = None
 
-    def route(self):
+    def route(self) -> None:
         port = self.server.server_address[1]
         # A DNS rebinding request still carries the external site name in Host.
         if (self.headers.get("Host") or "").lower() not in (f"{HOST}:{port}", f"{LOCALHOST}:{port}"):
@@ -511,12 +557,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.spec(url)
         return self.static(url)
 
-    def log_request(self, code="-", size="-"):
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         # Browser mode follows real navigation. Keep visited routes out of the terminal.
         if not self.server.browser_key:
             super().log_request(code, size)
 
-    def browser_request(self, expected):
+    def browser_request(self, expected: str) -> None:
         # Even localhost pages accepted by serve must not access the private browser session.
         key = self.headers.get("X-UI-Spec-Session", "")
         if not key.isascii() or not secrets.compare_digest(key, expected):
@@ -529,7 +575,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.spec(url)
         return self.fail(HTTPStatus.NOT_FOUND, "not found")
 
-    def static(self, url):
+    def static(self, url: SplitResult) -> None:
         if url.path not in ("/", OVERLAY_PATH):
             return self.fail(HTTPStatus.NOT_FOUND, "not found")
         if self.command != "GET":
@@ -541,7 +587,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_OPTIONS = do_PUT = do_DELETE = do_PATCH = route
 
-    def preflight(self):
+    def preflight(self) -> None:
         self.send_response(HTTPStatus.NO_CONTENT)
         if self.cors:
             self.send_header("Access-Control-Allow-Methods", SPEC_METHODS)
@@ -553,7 +599,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def spec(self, url):
+    def spec(self, url: SplitResult) -> None:
         query = parse_qs(url.query)
         page = query.get("page", [""])[0]
         if not valid_page(page):
@@ -573,7 +619,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except OSError as err:
             return self.fail(HTTPStatus.INTERNAL_SERVER_ERROR, f"{display}: {err}")
 
-    def save(self, page, path, display, expected):
+    def save(self, page: str, path: Path, display: str, expected: str) -> None:
         # Requiring JSON prevents cross-origin form posts from bypassing preflight.
         if self.headers.get_content_type() != JSON_TYPE:
             return self.fail(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, f"send the spec as {JSON_TYPE}")
@@ -598,17 +644,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             write_atomic(path, page, temporary, expected)
         return self.reply_document(display, spec, revision_of(data))
 
-    def reply_document(self, display, spec, revision):
+    def reply_document(self, display: str, spec: Spec | None, revision: str) -> None:
         return self.reply(HTTPStatus.OK, {"spec": spec, "file": display, "revision": revision})
 
-    def common_headers(self):
+    def common_headers(self) -> None:
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         if self.cors:
             self.send_header("Access-Control-Allow-Origin", self.cors)
             self.send_header("Vary", "Origin")
 
-    def send(self, status, content_type, body, allow=None):
+    def send(self, status: HTTPStatus, content_type: str, body: bytes, allow: str | None = None) -> None:
         self.send_response(status)
         if allow:
             self.send_header("Allow", allow)
@@ -618,15 +664,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def reply(self, status, payload, allow=None):
+    def reply(self, status: HTTPStatus, payload: Mapping[str, object], allow: str | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send(status, JSON_TYPE + UTF8, body, allow)
 
-    def fail(self, status, message, allow=None):
+    def fail(self, status: HTTPStatus, message: str, allow: str | None = None) -> None:
         self.reply(status, {"error": message}, allow)
 
 
-def make_server(spec_dir, port=DEFAULT_PORT, origins=()):
+def make_server(spec_dir: str | Path, port: int = DEFAULT_PORT, origins: Iterable[str] = ()) -> Server:
     server = Server((HOST, port), Handler)
     server.display_dir = Path(spec_dir)
     server.spec_dir = server.display_dir.resolve()
@@ -636,14 +682,14 @@ def make_server(spec_dir, port=DEFAULT_PORT, origins=()):
     return server
 
 
-def _interrupt(_signum, _frame):
+def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     # A terminal interrupts the whole process group, and the launcher then forwards the signal once more. Only
     # the first one may stop the server: a repeat would otherwise strike at any point of the shutdown.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
-def serve(args):
+def serve(args: argparse.Namespace) -> int:
     if not OVERLAY.is_file():
         print(f"missing {OVERLAY}", file=sys.stderr)
         return 1
@@ -668,7 +714,7 @@ def serve(args):
 # ---------- isolated browser ----------
 
 
-def browser_target(value):
+def browser_target(value: str) -> tuple[str, str]:
     try:
         parts = urlsplit(value)
         host = parts.hostname or ""
@@ -692,10 +738,10 @@ def browser_target(value):
     return site, pattern + "/*"
 
 
-def browser_settings(args):
+def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]]:
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
     path = Path("ui-spec.config.yaml")
-    config = {}
+    config: dict[str, Any] = {}
     if path.is_file():
         data = read_limited(path, str(path))
         config = _mapping(from_yaml(data.decode()), str(path), ("version", "browser", "development"))
@@ -721,7 +767,7 @@ def browser_settings(args):
     return url, pattern, {"site": site, "exclude": prefixes, "panel": panel}
 
 
-def browser_executable(explicit):
+def browser_executable(explicit: str | None) -> str:
     if explicit:
         if found := shutil.which(explicit):
             return found
@@ -744,7 +790,7 @@ def browser_executable(explicit):
     raise SpecError("install Chromium or Chrome for Testing, or pass --browser PATH (playwright install chromium)")
 
 
-def write_extension(folder, server, pattern, settings):
+def write_extension(folder: Path, server: Server, pattern: str, settings: Mapping[str, Any]) -> None:
     folder.mkdir(mode=0o700)
     manifest = {
         "manifest_version": 3,
@@ -767,7 +813,7 @@ def write_extension(folder, server, pattern, settings):
 
 
 @contextmanager
-def browser_session(directory, pattern, settings):
+def browser_session(directory: str | Path, pattern: str, settings: Mapping[str, Any]) -> Iterator[tuple[Path, Server]]:
     with tempfile.TemporaryDirectory(prefix="ui-spec-") as tmp, make_server(directory, port=0) as server:
         server.browser_key = secrets.token_urlsafe(32)
         server.browser_ready = threading.Event()
@@ -780,7 +826,7 @@ def browser_session(directory, pattern, settings):
             server.shutdown()
 
 
-def launch_browser(command, server):
+def launch_browser(command: list[str], server: Server) -> int:
     # The executable comes from the operator, never from project settings.
     with subprocess.Popen(command, start_new_session=True, stderr=subprocess.DEVNULL) as browser:  # noqa: S603
         try:
@@ -804,7 +850,7 @@ def launch_browser(command, server):
                     browser.kill()
 
 
-def open_browser(args):
+def open_browser(args: argparse.Namespace) -> int:
     try:
         url, pattern, settings = browser_settings(args)
         executable = browser_executable(args.browser)
@@ -830,7 +876,7 @@ def open_browser(args):
         return 1
 
 
-def add_open_parser(commands):
+def add_open_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> argparse.ArgumentParser:
     parser = commands.add_parser(
         "open", help="annotate a site directly in an isolated Chromium window", allow_abbrev=False
     )
@@ -849,7 +895,7 @@ def add_open_parser(commands):
 # ---------- validation ----------
 
 
-def before_fields(element):
+def before_fields(element: Mapping[str, Any]) -> Iterator[tuple[str, Any, Any]]:
     for name, old in element.get("before", {}).items():
         if name == "devices":
             for device, text in old.items():
@@ -858,14 +904,14 @@ def before_fields(element):
             yield name, old, element.get(name)
 
 
-def pending_tasks(element):
+def pending_tasks(element: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
     for index, text in enumerate(element.get("chat", []), 1):
         yield {"type": "chat", "message": index, "text": text}
     for field, old, current in before_fields(element):
         yield {"type": "change", "field": field, "before": old, "after": current}
 
 
-def task_text(task, numbered):
+def task_text(task: Mapping[str, Any], numbered: bool) -> str:
     if task["type"] == "chat":
         return f"chat {task['message']}: {task['text']}" if numbered else task["text"]
     old = json.dumps(task["before"], ensure_ascii=False)
@@ -873,7 +919,7 @@ def task_text(task, numbered):
     return f"{task['field']} {old} → {current}"
 
 
-def task_target(key, element):
+def task_target(key: str, element: Mapping[str, Any]) -> str:
     """Name the element of a pending task without repeating a key that is its own selector."""
     selector = element["selector"]
     detail = "" if key == selector else selector
@@ -882,21 +928,21 @@ def task_target(key, element):
     return f"{key} ({detail})" if detail else key
 
 
-def file_name_error(path, page):
+def file_name_error(path: Path, page: str) -> str | None:
     expected = file_name(page)
     return f"page {page} belongs in {expected}" if expected != path.name else None
 
 
-def check_file(path):
-    record = {"file": display_name(path)}
+def check_file(path: Path) -> tuple[dict[str, Any], list[str], str | None]:
+    record: dict[str, Any] = {"file": display_name(path)}
     try:
         spec, data = read_file(path)
     except (OSError, *INVALID) as err:
         return record, [], str(err)
     page, elements = spec["page"], spec["elements"]
-    warnings = []
+    warnings: list[str] = []
     counts = {"elements": len(elements), "rules": 0, "chat": 0, "changes": 0}
-    tasks = []
+    tasks: list[dict[str, Any]] = []
     for key, element in elements.items():
         counts["rules"] += len(element.get("rules", []))
         selector = element["selector"]
@@ -914,7 +960,9 @@ def check_file(path):
     return record, warnings, file_name_error(path, page)
 
 
-def print_check(record, warnings, error, args):
+def print_check(
+    record: Mapping[str, Any], warnings: Iterable[str], error: str | None, args: argparse.Namespace
+) -> None:
     display = record["file"]
     if error:
         print(f"error: {display}: {error}")
@@ -940,7 +988,7 @@ def print_check(record, warnings, error, args):
             print(f"  {kind}: {key}: {item}")
 
 
-def spec_paths(folder, page=None):
+def spec_paths(folder: Path, page: str | None = None) -> list[Path]:
     if not folder.exists():
         raise SpecError("directory missing. Check the application root and --dir. First use? Save in the inspector.")
     if not folder.is_dir():
@@ -950,7 +998,7 @@ def spec_paths(folder, page=None):
     return sorted(path for path in folder.iterdir() if path.name.endswith(EXTENSION))
 
 
-def check(args):
+def check(args: argparse.Namespace) -> int:
     folder = Path(args.dir)
     report: dict[str, Any] = {"version": 1, "files": [], "errors": [], "warnings": []}
     try:
@@ -1002,16 +1050,20 @@ PROMPT_TRACKING = (
 )
 
 
-def prompt_widths(limits):
+def prompt_widths(limits: Breakpoints) -> str:
     tablet, desktop = limits["tablet"], limits["desktop"]
     return f"mobile < {tablet}px · tablet {tablet}–{desktop - 1}px · desktop ≥ {desktop}px"
 
 
-def prompt_text(value):
+def prompt_text(value: str) -> str:
     return value.replace("\\", "\\\\")
 
 
-def describe_element(entry):
+# A document, the key of one of its elements, the element and its pending tasks.
+Entry = tuple[Spec, str, Element, list[dict[str, Any]]]
+
+
+def describe_element(entry: Entry) -> Iterator[str]:
     spec, key, item, tasks = entry
     scope = "Project" if spec["page"] == PROJECT else "Page"
     selector = item["selector"]
@@ -1041,17 +1093,17 @@ def describe_element(entry):
         yield f"- Permanent rule: {prompt_text(rule)}"
 
 
-def prompt_value(value):
+def prompt_value(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def prompt_order(key):
+def prompt_order(key: str) -> int:
     if re.fullmatch(r"0|[1-9][0-9]{0,9}", key):
         return min(int(key), JS_ARRAY_INDEX_LIMIT)
     return JS_ARRAY_INDEX_LIMIT
 
 
-def matching_context(targets, others):
+def matching_context(targets: Iterable[Entry], others: Iterable[Entry]) -> Iterator[Entry]:
     # A missing view applies across views. Explicitly different views identify distinct controls.
     project: dict[tuple[str, str], set[str | None]] = {}
     page: dict[tuple[str, str], set[str | None]] = {}
@@ -1069,15 +1121,15 @@ def matching_context(targets, others):
                 break
 
 
-def prompt_lines(folder, page, docs, *, compact=False):
+def prompt_lines(folder: Path, page: str, docs: Iterable[Spec], *, compact: bool = False) -> Iterator[str]:
     yield f"# UI Spec · route `{page}`"
     files = [f"Project: `{display_name(folder / file_name(PROJECT))}`"]
     if page != PROJECT:
         files.append(f"Page: `{display_name(folder / file_name(page))}`")
     yield " · ".join(files)
     yield r"In annotations, `\n` represents a line break and `\\` represents one backslash."
-    targets: list[tuple[dict, str, dict, list]] = []
-    others: list[tuple[dict, str, dict, list]] = []
+    targets: list[Entry] = []
+    others: list[Entry] = []
     for spec in docs:
         for key in sorted(spec["elements"], key=prompt_order):
             item = spec["elements"][key]
@@ -1106,9 +1158,9 @@ def prompt_lines(folder, page, docs, *, compact=False):
         yield from describe_element(entry)
 
 
-def prompt(args):
+def prompt(args: argparse.Namespace) -> int:
     folder = Path(args.dir)
-    docs = []
+    docs: list[Spec] = []
     limits = DEFAULT_BREAKPOINTS
     pages = (PROJECT,) if args.page == PROJECT else (PROJECT, args.page)
     for page in pages:
@@ -1133,7 +1185,7 @@ def prompt(args):
 # ---------- cleanup ----------
 
 
-def clean_element(element, args):
+def clean_element(element: Element, args: argparse.Namespace) -> list[str]:
     tasks = list(pending_tasks(element))
     fields = {task["field"] for task in tasks if task["type"] == "change"}
     messages = {task["message"] for task in tasks if task["type"] == "chat"}
@@ -1153,7 +1205,8 @@ def clean_element(element, args):
         if device:
             del before["devices"][device]
         else:
-            del before[name]
+            # The name comes from the keys of this same mapping, which pending_tasks has just read.
+            del cast(dict[str, object], before)[name]
     if not before.get("devices"):
         before.pop("devices", None)
     if not before:
@@ -1167,7 +1220,11 @@ def clean_element(element, args):
     return sorted(fields) + [f"chat {i}" for i in sorted(messages)]
 
 
-def plan_cleanup(path, args):
+# The page, the revision that was read, the new content and what it clears.
+Plan = tuple[str, str, bytes, list[str]]
+
+
+def plan_cleanup(path: Path, args: argparse.Namespace) -> Plan | None:
     if path.is_symlink():
         raise SpecError("refusing to replace a symbolic link")
     spec, original = read_file(path)
@@ -1180,7 +1237,7 @@ def plan_cleanup(path, args):
     if args.revision is not None and revision != args.revision:
         raise ConflictError("file changed since review, check pending tasks again")
 
-    removed = []
+    removed: list[str] = []
     for key, element in spec["elements"].items():
         if args.element is not None and key != args.element:
             continue
@@ -1197,7 +1254,7 @@ def plan_cleanup(path, args):
     return page, revision, data, removed
 
 
-def clean(args):
+def clean(args: argparse.Namespace) -> int:
     folder = Path(args.dir)
     try:
         paths = spec_paths(folder, args.page)
@@ -1205,14 +1262,14 @@ def clean(args):
         print(f"{folder}: {err}", file=sys.stderr)
         return 1
     # Validate the entire selection before replacing any document.
-    plans = {}
+    plans: dict[Path, Plan] = {}
     try:
         for path in paths:
             plan = plan_cleanup(path, args)
             if plan:
                 plans[path] = plan
         with ExitStack() as stack:
-            staged = {}
+            staged: dict[Path, Path] = {}
             if not args.dry_run:
                 # A busy or stale file at the end of the batch must be detected before the first replacement.
                 for path, (_, _, data, _) in plans.items():
@@ -1231,7 +1288,7 @@ def clean(args):
     return 0
 
 
-def add_clean_parser(commands):
+def add_clean_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> argparse.ArgumentParser:
     parser = commands.add_parser("clean", help="clear reviewed before fields or chat messages", allow_abbrev=False)
     parser.set_defaults(run=clean)
     parser.add_argument("--dry-run", action="store_true", help="list selected tasks without writing")
@@ -1252,7 +1309,7 @@ def add_clean_parser(commands):
     return parser
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="UI Spec: local server and spec checks")
     commands = parser.add_subparsers(dest="command", required=True)
     serve_parser = commands.add_parser("serve", help="save the overlay's specs into the repository")
@@ -1294,7 +1351,8 @@ def main(argv=None):
             clean_parser.error("use --field and --message together for partial cleanup")
         if args.page is not None and not args.dry_run and args.revision is None:
             clean_parser.error("writing with --page requires --revision from check --pending --revisions")
-    return args.run(args)
+    status: int = args.run(args)
+    return status
 
 
 if __name__ == "__main__":

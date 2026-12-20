@@ -40,9 +40,12 @@ Biome and Ruff can repair part of what they report: run `npx biome check --write
 `ruff check --fix .`. Silence a finding only on its own line and with the reason.
 
 `npm run lint` also checks types. [mypy](https://mypy-lang.org/) reads the helper and `scripts/` as
-Python 3.10, with the settings in `mypy.ini`. TypeScript compiles `tests/types.ts`, which uses the
-published declarations through the package name, with the settings in `tsconfig.json`. Neither
-reads the inspector, the launcher or the other tests, which carry no type annotations.
+Python 3.10 in strict mode, with the settings in `mypy.ini`, so every function there declares its
+types. TypeScript compiles `tests/types.ts`, which uses the published declarations through the
+package name, with the settings in `tsconfig.json`. With those in `tsconfig.browser.json` it also
+reads the inspector, the extension bridge and `src/index.js`, whose JSDoc types come from the same
+declarations. A parameter without a type stays unchecked there. Neither reads the launcher, the
+demo scripts or the other tests.
 
 `package.json` pins Biome and TypeScript. `requirements-dev.txt` pins the other tools, so run
 the checks inside the virtual environment. Dependabot proposes the updates of both and of the

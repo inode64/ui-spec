@@ -1,3 +1,5 @@
+/** @import { UISpec } from '@inode64/ui-spec' */
+
 // The launcher supplies the session key only in the worker's copy.
 const { site, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
 const { runtime } = globalThis.chrome;
@@ -16,6 +18,7 @@ function allowed(url) {
 }
 
 function service() {
+  /** @type {RequestInit} */
   const options = { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' };
   const headers = { 'X-UI-Spec-Session': key };
   runtime.onInstalled.addListener(() => fetch(`${endpoint}/ready`, { ...options, headers }));
@@ -24,6 +27,7 @@ function service() {
     if (sender.id !== runtime.id || sender.frameId !== 0 || sender.origin !== site) return false;
     const url = new URL(endpoint);
     url.searchParams.set('page', page);
+    /** @type {RequestInit} */
     const request = { ...options, headers };
     if (body !== undefined) {
       url.searchParams.set('revision', revision);
@@ -55,13 +59,14 @@ function inspect() {
   function update() {
     const enabled = allowed(location);
     if (host) {
-      if (!enabled) window.UISpec.close();
+      // The inspector is there once its host is.
+      if (!enabled) /** @type {UISpec} */ (window.UISpec).close();
       host.style.display = enabled ? '' : 'none';
     } else if (enabled && !document.getElementById('uispec-host')) {
       window.UISpecConfig = { endpoint: '/ui-spec' };
       globalThis.startOverlay(request);
       host = document.getElementById('uispec-host');
-      if (panel === 'open') window.UISpec.open();
+      if (panel === 'open') /** @type {UISpec} */ (window.UISpec).open();
     }
   }
   update();

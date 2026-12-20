@@ -46,6 +46,16 @@ def sample(page="/cart", **element):
 
 
 class Format(unittest.TestCase):
+    def test_types_name_the_fields_of_the_format(self):
+        for fields, keys in (
+            (uispec.Spec, uispec.TOP_KEYS),
+            (uispec.Breakpoints, uispec.BREAKPOINT_KEYS),
+            (uispec.Element, uispec.ELEMENT_KEYS),
+            (uispec.Before, uispec.BEFORE_KEYS),
+        ):
+            with self.subTest(fields.__name__):
+                self.assertCountEqual(fields.__required_keys__ | fields.__optional_keys__, keys)
+
     def test_file_names(self):
         cases = {
             "@global": "@global.yaml",

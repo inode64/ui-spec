@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    // What carries no type stays unchecked: most parameters of the inspector, and whatever a catch receives.
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false
+  },
+  "include": ["skills/ui-spec/scripts/*.js", "src/index.js", "src/window.d.ts"]
+}

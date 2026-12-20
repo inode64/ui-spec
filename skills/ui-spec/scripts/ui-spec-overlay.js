@@ -26,11 +26,13 @@
  *   UISpec.prompt(key)   only this element's tasks in the active scope
  *   UISpec.data, UISpec.project, UISpec.yaml()
  */
+/** @import { Spec, SpecElement, UISpec, UISpecOptions } from '@inode64/ui-spec' */
 (() => {
   'use strict';
   if (window.UISpec) return;
 
   const script = document.currentScript;
+  /** @type {UISpecOptions} */
   const CFG = Object.assign(
     {
       page: null,
@@ -125,7 +127,7 @@
           .replace(/[^a-zA-Z0-9_-]+/g, '_') || 'index';
   const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
   function currentPage() {
-    const meta = document.querySelector('meta[name="ui-spec-page"]');
+    const meta = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="ui-spec-page"]'));
     const named = (typeof CFG.page === 'function' ? CFG.page() : CFG.page) || meta?.content.trim();
     if (named) return named;
     const path = location.pathname.replace(/\/+$/, '') || '/';
@@ -288,10 +290,12 @@
   }
   const pendingCount = it => it.chat.length + Object.keys(it.before).length;
 
+  /** @returns {Spec} */
   function exportObj(st = preparedState(active)) {
     const elements = Object.create(null);
     for (const [k, it] of Object.entries(st.elements)) {
       if (isEmpty(it)) continue;
+      /** @type {SpecElement} */
       const o = { selector: it.selector, ...pickFilled(it, TEXT_FIELDS) };
       if (it.breakpoints) o.breakpoints = { ...it.breakpoints };
       if (hasDevices(it)) o.devices = pickFilled(it.devices, DEVICES);
@@ -300,6 +304,7 @@
       if (it.chat.length) o.chat = it.chat.slice();
       elements[k] = o;
     }
+    /** @type {Omit<Spec, 'elements'>} */
     const doc = { version: SPEC_VERSION, page: st.page };
     if (st.breakpoints) doc.breakpoints = { ...st.breakpoints };
     return { ...doc, elements };
@@ -360,6 +365,7 @@
     if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
     return el.getClientRects().length > 0;
   }
+  /** @param {{ selector: string, view?: string }} target */
   function find({ selector, view }) {
     try {
       const scope = view ? document.querySelector(view) : document;
@@ -526,7 +532,7 @@
     try {
       validatePage();
       const stored = CFG.endpoint ? null : browserCopy(key);
-      return { file, stored, spec: JSON.parse(stored) };
+      return { file, stored, spec: JSON.parse(stored ?? 'null') };
     } catch (error) {
       return { file, error };
     }
@@ -583,15 +589,20 @@
     readError = localError(),
     generation = 0;
   let ready = Promise.resolve();
+  /** @type {(message: string) => void} */
   let setStatus = () => {};
+  /** @type {(edited?: boolean) => void} */
   let render = () => {};
+  /** @type {(open: boolean) => void} */
   let openPanel = () => {};
   let resetView = () => {};
 
   async function call(key, revision, body) {
     validatePage();
-    const url = new URL(CFG.endpoint, location.href);
+    // Both callers check first that there is an endpoint.
+    const url = new URL(/** @type {string} */ (CFG.endpoint), location.href);
     url.searchParams.set('page', key);
+    /** @type {RequestInit} */
     const options = { credentials: 'same-origin', cache: 'no-store' };
     if (body) {
       url.searchParams.set('revision', revision);
@@ -731,6 +742,7 @@
   if (window.navigation) window.navigation.addEventListener('currententrychange', syncPage);
   setInterval(syncPage, REFRESH_MS);
 
+  /** @type {UISpec} */
   const API = {
     version: PACKAGE_VERSION,
     get ready() {
@@ -952,16 +964,18 @@ textarea{min-height:64px;resize:vertical}
 
   let isOpen = false,
     view = 'list',
-    sel = null,
+    sel = /** @type {string | null} */ (null),
     tab = 'description';
   let mode = null,
     hoverEl = null,
     statusMsg = readError;
   // Pick an element writes into a text box of the element view: the one focused last in this tab, else the tab's
   // own box. lastBox keeps the selection that box had when it lost focus; pickTarget is the box being filled.
-  let lastBox = null,
-    pickTarget = null;
+  /** @typedef {{ attr: string, name: string, from: number | null, to: number | null }} Box */
+  let lastBox = /** @type {Box & { sel: string | null, tab: string } | null} */ (null),
+    pickTarget = /** @type {Box | null} */ (null);
   // Devices lists only those with text, plus the ones added to the selected element and not yet written.
+  /** @type {{ sel: string | null, list: string[] }} */
   let added = { sel: null, list: [] };
   const selectedItem = () => (sel === null ? undefined : active.state.elements[sel]);
   const widthTarget = () => selectedItem() ?? active.state;
@@ -1049,7 +1063,8 @@ textarea{min-height:64px;resize:vertical}
     refreshIndicators(edited);
     if (!isOpen) return;
     $('.pg').textContent = active === projectDoc ? `${active.file} · ${page}` : page;
-    for (const button of root.querySelectorAll('[data-act=scope]')) {
+    const scopes = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('[data-act=scope]'));
+    for (const button of scopes) {
       const selected = (button.dataset.scope === 'project') === (active === projectDoc);
       button.classList.toggle('on', selected);
       button.setAttribute('aria-pressed', String(selected));
@@ -1218,7 +1233,8 @@ textarea{min-height:64px;resize:vertical}
 
   const describeChange = value => (typeof value === 'object' && value ? describeWidths(value) : value || '(unset)');
   function currentChange(it, field) {
-    const saved = fieldValue(active.saved.elements[sel] ?? {}, field);
+    // Only the view of an element shows a change, so one is selected.
+    const saved = fieldValue(active.saved.elements[/** @type {string} */ (sel)] ?? {}, field);
     return describeChange(preparedValue(fieldValue(it, field), saved));
   }
 
@@ -1265,7 +1281,8 @@ textarea{min-height:64px;resize:vertical}
 
   function viewElement() {
     const it = selectedItem(),
-      el = find(it);
+      // An element outside HTML, such as one of an SVG, has no innerText, and the preview then stays empty.
+      el = /** @type {HTMLElement | null} */ (find(it));
     // A field may contain a password or another private value. Only preview rendered labels.
     // biome-ignore lint/performance/useDomNodeTextContent: the preview shows the text as the page renders it
     const text = el && !el.matches('input, textarea, select, [contenteditable]') ? el.innerText : '';
@@ -1300,7 +1317,7 @@ textarea{min-height:64px;resize:vertical}
     for (const [k, it] of Object.entries(active.state.elements)) {
       if (isEmpty(it) && k !== sel) continue;
       const el = find(it);
-      if (!visible(el)) continue;
+      if (!el || !visible(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       const cls = pendingCount(it) ? 'w' : '';
@@ -1415,6 +1432,7 @@ textarea{min-height:64px;resize:vertical}
       box.setSelectionRange(from + text.length, from + text.length);
     }
   }
+  /** @param {HTMLElement | SVGElement} el */
   function selectElement(el) {
     setMode(null);
     const selector = cssPath(el);
@@ -1668,8 +1686,11 @@ textarea{min-height:64px;resize:vertical}
     if (edit) $(`[data-act=edit-entry][data-i="${edit.index}"]`).focus();
   }
 
+  // Every data-act is on a button, and each button carries the data attributes that its own action reads.
+  /** @typedef {HTMLButtonElement & { dataset: Record<string, string> }} ActionButton */
   root.addEventListener('click', async e => {
-    const b = e.target.closest('[data-act]');
+    const target = /** @type {Element} */ (e.target);
+    const b = /** @type {ActionButton | null} */ (target.closest('[data-act]'));
     if (!b) return;
     const act = b.dataset.act;
     const it = selectedItem();
@@ -1705,7 +1726,10 @@ textarea{min-height:64px;resize:vertical}
         break;
       case 'open':
         e.stopPropagation();
-        openElement(b.dataset.k ?? b.value, !e.detail || matchMedia('(hover:hover)').matches);
+        openElement(
+          b.dataset.k ?? b.value,
+          !(/** @type {MouseEvent} */ (e).detail) || matchMedia('(hover:hover)').matches
+        );
         break;
       case 'tab':
         tab = b.dataset.t;
@@ -1822,13 +1846,14 @@ textarea{min-height:64px;resize:vertical}
         await copy(prompt(sel), true);
         break;
       case 'del-el':
-        delete active.state.elements[sel];
+        // The button belongs to the view of the selected element.
+        delete active.state.elements[/** @type {string} */ (sel)];
         showList(true);
         break;
     }
   });
   root.addEventListener('input', e => {
-    const t = e.target;
+    const t = /** @type {HTMLInputElement} */ (e.target);
     if (t.dataset.width) {
       const draft = widthTarget().draft.breakpoints;
       draft[t.dataset.width] = t.valueAsNumber;
@@ -1855,12 +1880,12 @@ textarea{min-height:64px;resize:vertical}
     refreshSaveState(edited);
   });
   root.addEventListener('focusout', e => {
-    const t = e.target;
+    const t = /** @type {HTMLTextAreaElement} */ (e.target);
     if (t.tagName !== 'TEXTAREA' || !(t.dataset.b || t.dataset.f)) return;
     lastBox = { ...boxTarget(t), from: t.selectionStart, to: t.selectionEnd, sel, tab };
   });
   // Typing in the panel must not trigger the page's own keyboard shortcuts.
-  for (const t of ['keydown', 'keyup', 'keypress'])
+  for (const t of /** @type {const} */ (['keydown', 'keyup', 'keypress']))
     host.addEventListener(t, e => {
       if (!isToggleKey(e) && e.key !== 'Escape') e.stopPropagation();
     });

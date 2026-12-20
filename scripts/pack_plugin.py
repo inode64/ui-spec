@@ -9,7 +9,7 @@ PLUGIN = ROOT / "skills"
 SKILL = Path("skills/ui-spec")
 
 
-def pack(destination):
+def pack(destination: Path) -> Path:
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     version = package["version"]
     archive = destination / f"ui-spec-plugin-{version}.zip"
