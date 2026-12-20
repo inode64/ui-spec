@@ -188,7 +188,7 @@ class Server(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.dir = Path(temporary.name) / "ui-spec"
-        quiet = mock.patch.object(uispec.Handler, "log_message", lambda *args: None)
+        quiet = mock.patch.object(uispec.Handler, "log_message", lambda *_: None)
         quiet.start()
         self.addCleanup(quiet.stop)
         self.server = uispec.make_server(self.dir, port=0, origins={ALLOWED})

@@ -26,7 +26,11 @@
         "noUnusedFunctionParameters": "error"
       },
       // Biome only suggests this one, and a suggestion does not fail the check.
-      "style": { "useTemplate": "error" }
+      "style": { "useTemplate": "error" },
+      // The limit sits at the largest function there is today, so that none grows past it.
+      "complexity": {
+        "noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 46 } }
+      }
     }
   },
   "overrides": [

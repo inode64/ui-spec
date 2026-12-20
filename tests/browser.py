@@ -39,7 +39,7 @@ class Overlay(unittest.TestCase):
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
-        cls.enterClassContext(mock.patch.object(http.server.BaseHTTPRequestHandler, "log_message", lambda *a: None))
+        cls.enterClassContext(mock.patch.object(http.server.BaseHTTPRequestHandler, "log_message", lambda *_: None))
 
     def setUp(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

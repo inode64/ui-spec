@@ -1,8 +1,13 @@
 """Copy the CLI's shared constants and prompt instructions into the standalone browser script."""
 
+import argparse
 import runpy
+import sys
 from pathlib import Path
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--check", action="store_true", help="fail when the copy is out of date instead of writing it")
+args = parser.parse_args()
 scripts = Path(__file__).resolve().parents[1] / "skills/ui-spec/scripts"
 cli = runpy.run_path(str(scripts / "ui-spec.py"))
 overlay = scripts / "ui-spec-overlay.js"
@@ -20,4 +25,6 @@ for name in ("PROMPT_GUIDE", "PROMPT_TRACKING"):
     lines.append("  ];")
 updated = source[:start] + "\n".join(lines) + "\n\n" + source[end:]
 if updated != source:
+    if args.check:
+        sys.exit(f"{overlay.name} is out of date. Run python -IB scripts/sync-overlay.py")
     overlay.write_text(updated, encoding="utf-8")

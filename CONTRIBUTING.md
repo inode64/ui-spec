@@ -45,7 +45,8 @@ published declarations through the package name, with the settings in `tsconfig.
 reads the inspector, the launcher or the other tests, which carry no type annotations.
 
 `package.json` pins Biome and TypeScript. `requirements-dev.txt` pins the other tools, so run
-the checks inside the virtual environment.
+the checks inside the virtual environment. Dependabot proposes the updates of both and of the
+actions in the workflows once a week.
 
 The specifications in `ui-spec/` stay as they are written. The helper lays them out, and
 `npm run check` validates them. Biome 2.6 breaks the front matter of `SKILL.md`, so rumdl
@@ -76,7 +77,8 @@ a shell and retains the caller's working directory. There is no build step.
 
 Edit shared format constants, default breakpoints and prompt instructions in
 `ui-spec.py`. Run `python -IB scripts/sync-overlay.py` to update the offline copy
-in the inspector. The browser tests compare saved prompts with CLI output.
+in the inspector. `npm run lint` fails while that copy is out of date. The browser tests
+compare saved prompts with CLI output.
 
 Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
 and validators consistent. The inspector reports the package version in
@@ -115,8 +117,8 @@ CI checks branch pushes, pull requests and release tags. The release workflow on
 publishes for the public `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
 Protect the `release` environment and restrict who can push release tags.
 
-1. Update the version in the package, lockfile, both plugin manifests and inspector. Check the changelog and run the
-   checks above. Review `npm pack --dry-run` and the author email on the release commit.
+1. Update the version in the package, lockfile, both plugin manifests and inspector. The tests fail while they
+   disagree. Check the changelog and run the checks above. Review `npm pack --dry-run` and the author email on the release commit.
 2. Push a stable tag matching the package version, such as `v1.0.0`, on the reviewed
    public commit. Once CI passes, the workflow attaches the npm archive and plugin ZIP to a GitHub Release.
 3. For the first release, leave the `NPM_TRUSTED_PUBLISHING` variable unset.

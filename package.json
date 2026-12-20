@@ -60,7 +60,7 @@
   "scripts": {
     "test": "node --test tests/package.test.js",
     "check": "node src/cli.js check",
-    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && rumdl check . && shellcheck scripts/*.sh && shfmt -d scripts && actionlint && zizmor --offline . && tsc && mypy",
+    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && python -IB scripts/sync-overlay.py --check && rumdl check . && shellcheck scripts/*.sh && shfmt -d scripts && actionlint && zizmor --offline . && tsc && mypy",
     "format": "biome format --write . && ruff format . && rumdl fmt . && shfmt -w scripts",
     "serve": "node src/cli.js serve",
     "demo": "node src/cli.js demo"

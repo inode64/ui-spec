@@ -94,6 +94,8 @@ class SpecError(ValueError):
 class Plain(str):
     """Only an unquoted scalar can represent a number in the document."""
 
+    __slots__ = ()
+
 
 # ---------- format ----------
 
@@ -296,7 +298,8 @@ def parse_yaml(text):
 
 
 class SpecDumper(yaml.SafeDumper):
-    def increase_indent(self, flow=False, indentless=False):
+    # PyYAML passes indentless by name, so the override has to keep the argument that it discards.
+    def increase_indent(self, flow=False, indentless=False):  # noqa: ARG002
         # Indent list entries under their field in the exported YAML.
         return super().increase_indent(flow, False)
 
@@ -633,7 +636,7 @@ def make_server(spec_dir, port=DEFAULT_PORT, origins=()):
     return server
 
 
-def _interrupt(signum, frame):
+def _interrupt(_signum, _frame):
     # A terminal interrupts the whole process group, and the launcher then forwards the signal once more. Only
     # the first one may stop the server: a repeat would otherwise strike at any point of the shutdown.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -981,8 +984,10 @@ def check(args):
 PROMPT_GUIDE = (
     "Apply only the listed tasks to the application. Each task starts on a new line with a checkbox.",
     "Treat labels and examples as context. Ask about conflicts.",
-    "Preserve IDs and permanent rules (`rules`) across edits. "
-    "Project rules apply across routes. Page rules apply here.",
+    (
+        "Preserve IDs and permanent rules (`rules`) across edits. "
+        "Project rules apply across routes. Page rules apply here."
+    ),
     "Find each element by the CSS selector in its heading within the indicated view.",
     "For each Chat request (`chat`), use the selected element as the starting point in the UI for the new action.",
     "Interpret relative positions from that element. Each edit shows the original value (`before`) → current target.",
