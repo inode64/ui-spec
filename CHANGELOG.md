@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Declare Node.js 22 as the oldest supported version in `package.json`.
+- Name the annotated application with `--root PATH` in every Python command. `--dir`,
+  `ui-spec.config.yaml` and other relative paths start there.
+- Stop `open` and `serve` before they start when `--dir` exists and is not a directory,
+  as with `./ui-spec` in the folder where the launcher is installed.
+- Show in the README an example request for an assistant that applies saved tasks.
 
 ## 1.0.0
 

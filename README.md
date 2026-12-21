@@ -103,10 +103,21 @@ Choose the workflow that fits the tools your assistant can use.
   The [skill](skills/ui-spec/SKILL.md) explains how to find, verify and close pending
   work. The files under `agents/` are optional integration metadata.
 
+For example, after saving a Chat request on `/checkout`, write this to an assistant
+that can read and edit the application:
+
+> Apply the pending UI Spec requests for `/checkout`. Read `ui-spec/checkout.yaml` and
+> `ui-spec/@global.yaml` if present and keep their rules. Check the result on mobile
+> and desktop, then clear only the tasks you verified and tell me what remains.
+
+If the assistant runs in another folder, name the application, e.g. “Apply the pending
+UI Spec requests in `~/projects/shop`”. The CLI takes the same folder with `--root`.
+
 ## Annotate your first page
 
 1. In the application root, run `npx ui-spec open https://shop.example/login` with your own trusted URL.
    For a local app, start your development server and use its URL, e.g. `npx ui-spec open http://localhost:8080`.
+   From another folder, add `--root /path/to/app`. The annotations go to that application's `ui-spec/`.
    [Browser mode](docs/server.md#open) requires Chromium or Chrome for Testing.
 2. Sign in directly in the new window. Navigate to the page you want to annotate. The floating
    **UI Spec** button appears on the chosen origin outside authentication paths. Site actions are live.

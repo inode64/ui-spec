@@ -111,9 +111,9 @@ changed the file, the panel keeps your draft. Use **Export** before reloading so
 
 ### Local server
 
-The [local server](server.md) writes to `ui-spec/` in the working directory. It supports applications
-built with different stacks, checks the format before writing and works with local or authorized remote
-development pages. Start it for each session with Python and PyYAML available,
+The [local server](server.md) writes to `ui-spec/` in the working directory, or in the application named
+with `--root`. It supports applications built with different stacks, checks the format before writing
+and works with local or authorized remote development pages. Start it for each session with Python and PyYAML available,
 or let [uv provide them](server.md#python-commands) with `npx ui-spec --uv serve`.
 
 ### Application endpoint

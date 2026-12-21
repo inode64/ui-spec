@@ -989,10 +989,11 @@ def print_check(
 
 
 def spec_paths(folder: Path, page: str | None = None) -> list[Path]:
+    hint = "Check the application root (--root) and --dir."
     if not folder.exists():
-        raise SpecError("directory missing. Check the application root and --dir. First use? Save in the inspector.")
+        raise SpecError(f"directory missing. {hint} First use? Save in the inspector.")
     if not folder.is_dir():
-        raise SpecError("not a directory")
+        raise SpecError(f"not a directory. {hint}")
     if page is not None:
         return [folder / file_name(page)]
     return sorted(path for path in folder.iterdir() if path.name.endswith(EXTENSION))
@@ -1328,7 +1329,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     open_parser = add_open_parser(commands)
     clean_parser = add_clean_parser(commands)
     for subcommand in (serve_parser, open_parser, check_parser, prompt_parser, clean_parser):
-        subcommand.add_argument("--dir", default=DEFAULT_DIR, help="spec directory (default: %(default)s)")
+        subcommand.add_argument(
+            "--root",
+            metavar="PATH",
+            help="root of the annotated application, where --dir, ui-spec.config.yaml and other relative paths "
+            "start (default: current directory)",
+        )
+        subcommand.add_argument(
+            "--dir",
+            default=DEFAULT_DIR,
+            metavar="PATH",
+            help="the application's folder of YAML annotations, relative to --root (default: %(default)s)",
+        )
     serve_parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on {HOST} (default: %(default)s)")
     serve_parser.add_argument(
         "--origin",
@@ -1351,6 +1363,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             clean_parser.error("use --field and --message together for partial cleanup")
         if args.page is not None and not args.dry_run and args.revision is None:
             clean_parser.error("writing with --page requires --revision from check --pending --revisions")
+    command = commands.choices[args.command]
+    if args.root is not None:
+        try:
+            os.chdir(args.root)
+        except OSError as err:
+            command.error(f"argument --root: {err.strerror}: {args.root}")
+    folder = Path(args.dir)
+    # The inspector would only report this after the browser opens, e.g. when ./ui-spec is the launcher itself.
+    if args.run in (serve, open_browser) and folder.exists() and not folder.is_dir():
+        command.error(f"argument --dir: {folder} is not a directory. Run from the application root or pass --root")
     status: int = args.run(args)
     return status
 

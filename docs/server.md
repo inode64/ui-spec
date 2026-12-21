@@ -11,7 +11,10 @@ stay in browser storage. Export a copy before stopping the process with Ctrl+C.
 
 The local server saves edits from the inspector in your repository and validates UI Spec documents.
 It requires Python 3.10 or later and PyYAML 6. Run the commands from the root of the application you
-want to annotate. With the npm package installed, use `npx ui-spec`. With the skill alone, use
+want to annotate, or name that root with `--root PATH` from another directory. `--dir`,
+`ui-spec.config.yaml` and other relative paths start at the application root. UI Spec finds its own
+scripts wherever it is installed, so neither option names the UI Spec checkout or package.
+With the npm package installed, use `npx ui-spec`. With the skill alone, use
 `python3 -IB /path/to/skills/ui-spec/scripts/ui-spec.py` with the actual path to the script.
 
 If you have [uv](https://docs.astral.sh/uv/), use `npx ui-spec --uv` in place of
@@ -35,7 +38,8 @@ YAML stays in the project.
 | Argument | Behavior |
 | --- | --- |
 | `URL` | HTTPS, or HTTP on localhost, a subdomain of localhost, 127.0.0.1 or [::1]. Sign in on the page. Keep secrets out of the URL. |
-| `--dir PATH` | Write annotations under this directory. Defaults to `ui-spec/` in the current working directory. |
+| `--root PATH` | Annotate the application in this directory. Defaults to the current working directory. |
+| `--dir PATH` | Write annotations under this directory. Defaults to `ui-spec/` in the application root. A path that exists and is not a directory stops the command before the browser opens. |
 | `--browser PATH` | Choose an executable that supports unpacked extensions. By default the launcher checks Chromium on PATH and then full Chromium in the Playwright cache. |
 | `--panel open` | Show the panel immediately. The default `collapsed` shows the floating button. |
 | `--exclude /path` | Skip this path and its descendants. Repeat for more paths. |
@@ -69,12 +73,13 @@ for matching routes. Use separate directories for unrelated applications.
 ## `serve`
 
 ```sh
-npx ui-spec serve [--dir ui-spec] [--port 4790] [--origin URL]...
+npx ui-spec serve [--root PATH] [--dir ui-spec] [--port 4790] [--origin URL]...
 ```
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `--dir` | `ui-spec` | Specification directory relative to the working directory |
+| `--root` | Working directory | Root of the application to annotate |
+| `--dir` | `ui-spec` | Specification directory relative to the application root. It must be a directory if it exists |
 | `--port` | `4790` | Port on `127.0.0.1` |
 | `--origin` | None | Additional trusted origin such as `https://bookings.wip.example`. Repeat for each origin. |
 
@@ -182,7 +187,7 @@ Open <http://127.0.0.1:4790/> and stop the service with `sudo systemctl stop ui-
 ## `check`
 
 ```sh
-npx ui-spec check [--dir ui-spec] [--pending] [--revisions] [--json]
+npx ui-spec check [--root PATH] [--dir ui-spec] [--pending] [--revisions] [--json]
 ```
 
 For every `*.yaml` file in the directory, the command applies the same strict reader as the server, checks
@@ -252,7 +257,8 @@ npx ui-spec prompt --page @global
 
 Print Markdown for the saved route and the optional shared project file. Use
 `--page @global` for project tasks alone. Pass the exact `page` from the report,
-including any `:id` segments. Use `--dir PATH` for a custom specification directory.
+including any `:id` segments. Use `--root PATH` from outside the application and
+`--dir PATH` for a custom specification directory.
 
 The prompt lists only pending changes and Chat requests as tasks. Matching keys
 or selectors from the other scope supply context, including rules, views and
@@ -284,6 +290,7 @@ If you supply one, the preview checks it too.
 
 | Option | Selection |
 | --- | --- |
+| `--root PATH` | Application root, default the working directory |
 | `--dir PATH` | Specification directory, default `ui-spec` |
 | `--page ROUTE` | One route or `@global` |
 | `--element KEY` | Exact YAML key in the selected files |

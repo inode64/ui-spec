@@ -7,7 +7,8 @@ description: >-
 
 # UI Spec
 
-Follow project instructions and use the user's language. Work from the **application root**.
+Follow project instructions and use the user's language. Work from the **application root**,
+or add `--root PATH` to each command when the shell runs elsewhere.
 With Python 3.10+ and PyYAML 6, set `SKILL_DIR` to this skill's directory.
 With npm, replace `python3 -IB "$SKILL_DIR/scripts/ui-spec.py"` with `npx --no-install ui-spec`.
 If the project uses uv, `npx --no-install ui-spec --uv` can supply Python and PyYAML.

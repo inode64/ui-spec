@@ -1018,6 +1018,71 @@ class OpenBrowser(unittest.TestCase):
         self.assertFalse(folder.parent.exists())
 
 
+class ApplicationRoot(unittest.TestCase):
+    def test_root_selects_the_application_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            Path("app/ui-spec").mkdir(parents=True)
+            Path("app/ui-spec/cart.yaml").write_text(uispec.encode(sample()))
+            Path("elsewhere").mkdir()
+            for command in (["check", "--pending"], ["prompt", "--page", "/cart"], ["clean", "--chat", "--dry-run"]):
+                with (
+                    self.subTest(command=command),
+                    contextlib.chdir("elsewhere"),
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                ):
+                    self.assertEqual(uispec.main([*command, "--root", "../app"]), 0)
+                    # Paths stay relative to the application, where the assistant applies the tasks.
+                    self.assertIn("ui-spec/cart.yaml", out.getvalue())
+                    self.assertNotIn("app/ui-spec", out.getvalue())
+
+    def test_root_supplies_the_browser_configuration(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(uispec, "make_server") as server,
+        ):
+            Path("app").mkdir()
+            Path("app/ui-spec.config.yaml").write_text(f"version: 1\nbrowser:\n  url: {ALLOWED}\n")
+            for options, error in (([], "pass a URL"), (["--root", "app"], "--browser")):
+                with (
+                    self.subTest(options=options),
+                    contextlib.chdir(tmp),
+                    contextlib.redirect_stderr(io.StringIO()) as errors,
+                ):
+                    self.assertEqual(uispec.main(["open", *options, "--browser", "missing-ui-spec-browser"]), 1)
+                self.assertIn(error, errors.getvalue())
+        server.assert_not_called()
+
+    def test_a_missing_root_is_a_usage_error(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+            self.assertRaises(SystemExit) as result,
+        ):
+            uispec.main(["check", "--root", str(Path(tmp) / "missing")])
+        self.assertEqual(result.exception.code, 2)
+        self.assertIn("argument --root", errors.getvalue())
+
+    def test_a_dir_that_is_not_a_directory_stops_before_any_server(self):
+        # Like ./ui-spec in the folder that holds the launcher installed under that name.
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(uispec, "make_server") as server,
+        ):
+            Path("ui-spec").write_text("")
+            for command in (["open", ALLOWED], ["serve"]):
+                with (
+                    self.subTest(command=command),
+                    contextlib.redirect_stderr(io.StringIO()) as errors,
+                    self.assertRaises(SystemExit) as result,
+                ):
+                    uispec.main(command)
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn("ui-spec is not a directory", errors.getvalue())
+        server.assert_not_called()
+
+
 class Serve(unittest.TestCase):
     def serve(self, *options):
         errors = io.StringIO()
