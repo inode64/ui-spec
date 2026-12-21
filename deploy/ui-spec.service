@@ -1,0 +1,21 @@
+[Unit]
+Description=UI Spec local development server
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=user1
+WorkingDirectory=/srv/example
+ExecStart=/usr/bin/python3 -IB -X utf8 /opt/ui-spec/ui-spec.py serve
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/example/ui-spec
+
+[Install]
+WantedBy=multi-user.target

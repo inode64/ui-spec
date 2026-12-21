@@ -33,6 +33,8 @@
     "demo/tabs.html",
     "demo/tabs.js",
     "demo/with-script.html",
+    "deploy/ui-spec.initd",
+    "deploy/ui-spec.service",
     "CONTRIBUTING.md",
     "docs/*.md",
     "docs/images/checkout.png",
@@ -63,7 +65,7 @@
   "scripts": {
     "test": "node --test tests/package.test.js",
     "check": "node src/cli.js check",
-    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && python -IB scripts/sync-overlay.py --check && rumdl check . && shellcheck scripts/*.sh && shfmt -d scripts && actionlint && zizmor --offline . && tsc && tsc -p tsconfig.browser.json && mypy",
+    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && python -IB scripts/sync-overlay.py --check && rumdl check . && shellcheck scripts/*.sh && shfmt -d scripts && sh -n deploy/ui-spec.initd && actionlint && zizmor --offline . && tsc && tsc -p tsconfig.browser.json && mypy",
     "format": "biome format --write . && ruff format . && rumdl fmt . && shfmt -w scripts",
     "serve": "node src/cli.js serve",
     "demo": "node src/cli.js demo"

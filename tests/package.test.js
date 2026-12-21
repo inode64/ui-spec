@@ -43,6 +43,8 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
     'demo/tabs.html',
     'demo/tabs.js',
     'demo/with-script.html',
+    'deploy/ui-spec.initd',
+    'deploy/ui-spec.service',
     'docs/agent-workflow.md',
     'docs/format.md',
     'docs/images/checkout.png',

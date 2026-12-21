@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+
+description="UI Spec local development server"
+command="/usr/bin/python3"
+command_args="-IB -X utf8 /opt/ui-spec/ui-spec.py serve"
+command_user="${command_user:-user1}"
+directory="${directory:-/srv/example}"
+supervisor=supervise-daemon
+respawn_delay=3
+respawn_max=5
+respawn_period=60
+stopsig=INT
+no_new_privs=yes
+umask=0077
+
+depend() {
+  need localmount
+  after loopback
+}
+
+start_pre() {
+  if [ ! -d "${directory}/ui-spec" ]; then
+    eerror "Missing specification directory ${directory}/ui-spec"
+    return 1
+  fi
+}

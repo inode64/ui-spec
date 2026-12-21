@@ -132,6 +132,53 @@ The server can write to the checkout at a browser's request. Use it with trusted
   mode 0600.
 - The server has no authentication. Local programs can send writes. Stop it when you finish.
 
+## Linux services
+
+Use one of these services to run `serve` on demand on a trusted, single-user development machine.
+Other local accounts can reach `127.0.0.1:4790` and write annotations without signing in.
+Keep the server off shared and production hosts. The OpenChamber panel reads project files directly
+and works with the server stopped.
+
+The examples use the project owner's account `user1` and the application root `/srv/example`.
+Replace both with your own values. Create the project's `ui-spec/` directory as its owner first.
+The services run the Python helper directly. Check that `/usr/bin/python3` is Python 3.10+ and can
+import PyYAML 6 in isolated mode. If using a virtual environment, change the interpreter path in the service file.
+
+From the root of the extracted npm package or source checkout, install the helper and the inspector script.
+
+```sh
+/usr/bin/python3 -IB -c 'import yaml; print(yaml.__version__)'
+sudo install -d -m 0755 /opt/ui-spec
+sudo install -m 0644 skills/ui-spec/scripts/ui-spec.py skills/ui-spec/scripts/ui-spec-overlay.js /opt/ui-spec/
+```
+
+### OpenRC
+
+The [OpenRC script](../deploy/ui-spec.initd) uses `supervise-daemon`.
+Set `command_user="user1"` and `directory="/srv/example"` in `/etc/conf.d/ui-spec` for your project.
+
+```sh
+sudo install -m 0755 deploy/ui-spec.initd /etc/init.d/ui-spec
+sudo rc-service ui-spec start
+sudo rc-service ui-spec status
+```
+
+Open <http://127.0.0.1:4790/> and stop the service with `sudo rc-service ui-spec stop` when done.
+
+### systemd
+
+Edit `User=`, `WorkingDirectory=` and `ReadWritePaths=` in the [systemd unit](../deploy/ui-spec.service).
+Keep the writable path limited to the project's `ui-spec/` directory.
+
+```sh
+sudo install -m 0644 deploy/ui-spec.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start ui-spec.service
+sudo systemctl status ui-spec.service
+```
+
+Open <http://127.0.0.1:4790/> and stop the service with `sudo systemctl stop ui-spec.service` when done.
+
 ## `check`
 
 ```sh

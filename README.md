@@ -124,6 +124,7 @@ Choose the workflow that fits the tools your assistant can use.
 To use an existing development browser, run `npx ui-spec serve`. Open <http://127.0.0.1:4790/>,
 drag the bookmarklet to your bookmarks bar and click it on your development page.
 Alternatively use the development tag printed by the server.
+On a trusted Linux development machine, you can also [start and stop the server with OpenRC or systemd](docs/server.md#linux-services).
 
 For a page at `/checkout`, **Page** writes `ui-spec/checkout.yaml`.
 **Project** writes `ui-spec/@global.yaml`. The two sets of rules apply together.
