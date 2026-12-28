@@ -1466,6 +1466,32 @@ textarea{min-height:64px;resize:vertical}
     hl.hidden = true;
   }
   onPanel('focusin', clearHover);
+  // A dialog can take the focus back when it moves to the panel, and a menu can close. The page learns that an element
+  // lost the focus when another one of the page gets it.
+  let blurred = /** @type {EventTarget | null} */ (null);
+  const FOCUS_LOSS = ['blur', 'focusout'];
+  for (const t of FOCUS_LOSS)
+    addEventListener(
+      t,
+      e => {
+        if (/** @type {FocusEvent} */ (e).relatedTarget !== host) return;
+        e.stopImmediatePropagation();
+        blurred = e.composedPath()[0];
+      },
+      true
+    );
+  addEventListener(
+    'focusin',
+    e => {
+      const from = blurred;
+      const relatedTarget = e.composedPath()[0];
+      blurred = null;
+      if (!from || from === relatedTarget) return;
+      for (const t of FOCUS_LOSS)
+        from.dispatchEvent(new FocusEvent(t, { bubbles: t === 'focusout', composed: true, relatedTarget }));
+    },
+    true
+  );
   function setMode(m) {
     mode = m;
     panel.classList.toggle('selecting', !!m);

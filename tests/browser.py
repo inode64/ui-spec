@@ -813,7 +813,33 @@ class Overlay(unittest.TestCase):
         expect(p.locator(".es")).to_have_text("#refund")
         expect(p.locator("#menu")).to_be_visible()
         p.fill("[data-f=description]", "Ask first")
+        expect(p.locator("#menu")).to_be_visible()
+        p.focus("#refund")
+        expect(p.locator("#menu")).to_be_visible()
+        p.click("[data-f=description]")
+        p.focus("#discount")
         expect(p.locator("#menu")).to_be_hidden()
+
+    def test_a_dialog_that_keeps_the_focus_lets_the_panel_have_it(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const form = document.querySelector('#checkout');
+            window.left = [];
+            form.addEventListener('focusout', e => {
+                left.push(e.target.id);
+                if (e.relatedTarget && !form.contains(e.relatedTarget)) e.target.focus();
+            });
+            document.querySelector('#discount').addEventListener('blur', () => left.push('blur'));
+        }""")
+        p.focus("#discount")
+        self.inspect(p, "#pay")
+        p.click("[data-f=description]")
+        p.keyboard.press("Control+a")
+        p.keyboard.type("Send a receipt")
+        expect(p.locator("[data-f=description]")).to_have_value("Send a receipt")
+        self.assertEqual(p.evaluate("left"), [])
+        p.focus("#pay")
+        self.assertEqual(p.evaluate("left"), ["blur", "discount"])
 
     def test_a_modal_dialog_of_the_page_can_be_annotated(self):
         p = self.open()

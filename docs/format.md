@@ -128,8 +128,9 @@ Several routes can share a page, and one route can contain several views.
   See the [tabbed demo](../demo/tabs.html).
 - **Menus and dialogs.** Open the menu or dialog first and then choose **Select element**. Clicks and
   keys in the panel do not reach the page, so it usually stays open. Only a page that listens for them on
-  `window` in the capture phase, from before the inspector loads, can still see them. One that closes when
-  it loses the focus does so when you click a text box of the panel, with the element already selected.
+  `window` in the capture phase, from before the inspector loads, can still see them. While you type in the
+  panel, the page keeps acting as if it had the focus. A field that validates when you leave it does so
+  when you move to another one.
 - **Modal dialogs.** The browser blocks everything outside a native `<dialog>` opened with
   `showModal()`, so the inspector moves inside until it closes. It cannot enter a dialog that a web
   component keeps in its shadow tree. Open that one with `show()` from the browser console.

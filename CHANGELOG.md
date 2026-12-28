@@ -6,6 +6,8 @@
 
 - Keep the clicks, keys and focus of the panel away from pages that listen in the capture phase. The menus
   and dialogs of Headless UI and React Aria no longer close, and `focus-trap` no longer blocks the panel.
+- Type in the panel while a dialog that holds the focus is open, such as those of Radix and shadcn/ui.
+  A menu that closes without the focus also stays open.
 - Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
 
 ## 1.1.0
