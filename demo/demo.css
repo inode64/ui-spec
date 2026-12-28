@@ -19,7 +19,8 @@ label {
   gap: 0.25rem;
   font-weight: 600;
 }
-input {
+input,
+select {
   font: inherit;
   padding: 0.4rem 0.6rem;
   border: 1px solid #9ca3af;
@@ -79,10 +80,4 @@ input {
   background: #111;
   color: #fff;
   border-color: #111;
-}
-select {
-  font: inherit;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid #9ca3af;
-  border-radius: 6px;
 }

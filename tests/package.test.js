@@ -118,36 +118,31 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
   const yaml =
     'version: 1\npage: /\nelements:\n  pay:\n    selector: "#pay"\n    before: {description: Old}\n    chat: [Check the receipt]\n';
   writeFileSync(join(dir, 'index.yaml'), yaml);
-  const output = execFileSync(process.execPath, [cli, 'check', '--dir', '.', '--pending'], {
-    cwd: dir,
-    encoding: 'utf8'
-  });
+  const options = { cwd: dir, encoding: 'utf8' };
+  const run = (command, ...args) => execFileSync(process.execPath, [cli, command, '--dir', '.', ...args], options);
+  const output = run('check', '--pending');
   assert.match(output, /pay \(#pay\): Check the receipt/);
   const file = join(dir, 'index.yaml');
   assert.equal(readFileSync(file, 'utf8'), yaml);
-  const clean = [cli, 'clean', '--dir', '.', '--page', '/', '--element', 'pay'];
-  const rejected = spawnSync(process.execPath, clean, { cwd: dir, encoding: 'utf8' });
+  const pay = ['--page', '/', '--element', 'pay'];
+  const rejected = spawnSync(process.execPath, [cli, 'clean', '--dir', '.', ...pay], options);
   assert.equal(rejected.status, 2);
   assert.match(rejected.stderr, /requires --revision/);
   assert.equal(readFileSync(file, 'utf8'), yaml);
-  const review = execFileSync(process.execPath, [cli, 'check', '--dir', '.', '--pending', '--revisions'], {
-    cwd: dir,
-    encoding: 'utf8'
-  });
+  const review = run('check', '--pending', '--revisions');
   const revision = review.match(/--revision ([a-f0-9]{64})/);
   assert.ok(revision);
-  const report = JSON.parse(execFileSync(process.execPath, [cli, 'check', '--dir', '.', '--json'], { cwd: dir }));
+  const report = JSON.parse(run('check', '--json'));
   assert.equal(report.files[0].revision, revision[1]);
   assert.equal(report.files[0].tasks[0].text, 'Check the receipt');
-  const promptArgs = [cli, 'prompt', '--dir', '.', '--page', '/'];
-  const prompt = execFileSync(process.execPath, promptArgs, { cwd: dir, encoding: 'utf8' });
+  const prompt = run('prompt', '--page', '/');
   assert.match(prompt, /- \[ \] Check the receipt/);
   assert.match(prompt, /Apply description: "Old" â†’ null/);
-  const compact = execFileSync(process.execPath, [...promptArgs, '--compact'], { cwd: dir, encoding: 'utf8' });
+  const compact = run('prompt', '--page', '/', '--compact');
   assert.ok(compact.length < prompt.length);
   assert.deepEqual(compact.split('\n## ').slice(1), prompt.split('\n## ').slice(1));
   assert.equal(readFileSync(file, 'utf8'), yaml);
-  execFileSync(process.execPath, [...clean, '--revision', revision[1]], { cwd: dir });
+  run('clean', ...pay, '--revision', revision[1]);
   const cleaned = readFileSync(file, 'utf8');
   assert.doesNotMatch(cleaned, /before:/);
   assert.match(cleaned, /Check the receipt/);

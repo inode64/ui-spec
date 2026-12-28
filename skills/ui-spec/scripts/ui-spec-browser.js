@@ -55,6 +55,7 @@ async function request(url, options) {
 function inspect() {
   // Chromium match patterns do not distinguish ports. Check the exact origin before mounting.
   if (location.origin !== site) return;
+  const findHost = () => document.getElementById('uispec-host');
   let host;
   function update() {
     const enabled = allowed(location);
@@ -62,10 +63,10 @@ function inspect() {
       // The inspector is there once its host is.
       if (!enabled) /** @type {UISpec} */ (window.UISpec).close();
       host.style.display = enabled ? '' : 'none';
-    } else if (enabled && !document.getElementById('uispec-host')) {
+    } else if (enabled && !findHost()) {
       window.UISpecConfig = { endpoint: '/ui-spec' };
       globalThis.startOverlay(request);
-      host = document.getElementById('uispec-host');
+      host = findHost();
       if (panel === 'open') /** @type {UISpec} */ (window.UISpec).open();
     }
   }

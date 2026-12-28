@@ -52,6 +52,7 @@ JS_ARRAY_INDEX_LIMIT = 2**32 - 1
 INVALID = (ValueError, RecursionError)
 DEFAULT_PORT = 4790
 DEFAULT_DIR = "ui-spec"
+CONFIG_FILE = "ui-spec.config.yaml"
 PANEL_CHOICES = ("open", "collapsed")
 HOST = "127.0.0.1"
 LOCALHOST = "localhost"
@@ -403,6 +404,11 @@ def normalize_origin(value: str) -> str:
     return f"{parts.scheme}://{authority}"
 
 
+def is_loopback(host: str) -> bool:
+    """Browsers resolve these names to this computer without asking a DNS server."""
+    return host in (HOST, LOCALHOST, "::1") or host.endswith(".localhost")
+
+
 def allowed_origin(origin: str, extra: Collection[str]) -> bool:
     if origin in extra:
         return True
@@ -413,7 +419,7 @@ def allowed_origin(origin: str, extra: Collection[str]) -> bool:
         return False
     if parts.scheme not in DEFAULT_WEB_PORTS:
         return False
-    return host in (LOCALHOST, HOST, "::1") or host.endswith((".localhost", ".test"))
+    return is_loopback(host) or host.endswith(".test")
 
 
 def bookmarklet(base: str) -> str:
@@ -461,7 +467,7 @@ def staged_write(path: Path, data: bytes) -> Iterator[Path]:
         with os.fdopen(fd, "wb") as file:
             file.write(data)
         # The server and clean run in separate processes. Serialize their final revision check and rename.
-        lock = path.with_suffix(".yaml.lock")
+        lock = path.with_suffix(EXTENSION + ".lock")
         try:
             lock.touch(exist_ok=False)
         except FileExistsError:
@@ -730,8 +736,7 @@ def browser_target(value: str) -> tuple[str, str]:
         or any(ord(char) <= 32 for char in value)
     ):
         raise SpecError("use a URL without credentials, spaces or wildcards")
-    local = host in (HOST, LOCALHOST, "::1") or host.endswith(".localhost")
-    if parts.scheme != "https" and not (parts.scheme == "http" and local):
+    if parts.scheme != "https" and not (parts.scheme == "http" and is_loopback(host)):
         raise SpecError("use HTTPS or a local HTTP URL such as http://localhost:8080")
     pattern = f"{parts.scheme}://{'[::1]' if host == '::1' else host}"
     site = f"{pattern}:{port}" if port and port != DEFAULT_WEB_PORTS[parts.scheme] else pattern
@@ -740,7 +745,7 @@ def browser_target(value: str) -> tuple[str, str]:
 
 def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]]:
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
-    path = Path("ui-spec.config.yaml")
+    path = Path(CONFIG_FILE)
     config: dict[str, Any] = {}
     if path.is_file():
         data = read_limited(path, str(path))
@@ -882,8 +887,8 @@ def add_open_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser
     )
     parser.set_defaults(run=open_browser)
     target = parser.add_mutually_exclusive_group()
-    target.add_argument("url", nargs="?", help="HTTPS or local HTTP URL (default: browser.url in ui-spec.config.yaml)")
-    target.add_argument("--dev", action="store_true", help="open development.url in ui-spec.config.yaml")
+    target.add_argument("url", nargs="?", help=f"HTTPS or local HTTP URL (default: browser.url in {CONFIG_FILE})")
+    target.add_argument("--dev", action="store_true", help=f"open development.url in {CONFIG_FILE}")
     parser.add_argument("--browser", metavar="PATH", help="Chromium or Chrome for Testing executable")
     parser.add_argument(
         "--exclude", action="append", default=[], metavar="PATH", help="skip a path and subpaths (repeatable)"
@@ -1060,26 +1065,24 @@ def prompt_text(value: str) -> str:
     return value.replace("\\", "\\\\")
 
 
-# A document, the key of one of its elements, the element and its pending tasks.
-Entry = tuple[Spec, str, Element, list[dict[str, Any]]]
+# A document, the key of one of its elements and the element.
+Entry = tuple[Spec, str, Element]
 
 
-def describe_element(entry: Entry) -> Iterator[str]:
-    spec, key, item, tasks = entry
+def describe_element(entry: Entry, *, selected: bool) -> Iterator[str]:
+    spec, key, item = entry
     scope = "Project" if spec["page"] == PROJECT else "Page"
     selector = item["selector"]
     identity = "key = selector" if key == selector else f"key `{key}`"
-    suffix = "" if tasks else " · context only"
+    suffix = "" if selected else " · context only"
     yield ""
     yield f"## `{selector}` · {scope} · {identity}{suffix}"
-    for task in tasks:
-        if task["type"] == "change":
-            yield f"- [ ] Apply {task['field']}: {prompt_value(task['before'])} → {prompt_value(task['after'])}"
-    if item.get("chat"):
+    for field, old, current in before_fields(item):
+        yield f"- [ ] Apply {field}: {prompt_value(old)} → {prompt_value(current)}"
+    if "chat" in item:
         yield "Chat requests"
-        for task in tasks:
-            if task["type"] == "chat":
-                yield f"- [ ] {prompt_text(task['text'])}"
+        for text in item["chat"]:
+            yield f"- [ ] {prompt_text(text)}"
         yield ""
     if "label" in item:
         yield f"Label: {prompt_text(item['label'])}"
@@ -1104,18 +1107,22 @@ def prompt_order(key: str) -> int:
     return JS_ARRAY_INDEX_LIMIT
 
 
+def identities(key: str, item: Element) -> tuple[tuple[str, str], ...]:
+    return ("key", key), ("selector", item["selector"])
+
+
 def matching_context(targets: Iterable[Entry], others: Iterable[Entry]) -> Iterator[Entry]:
     # A missing view applies across views. Explicitly different views identify distinct controls.
     project: dict[tuple[str, str], set[str | None]] = {}
     page: dict[tuple[str, str], set[str | None]] = {}
-    for spec, key, item, _ in targets:
+    for spec, key, item in targets:
         index = project if spec["page"] == PROJECT else page
-        for identity in (("key", key), ("selector", item["selector"])):
+        for identity in identities(key, item):
             index.setdefault(identity, set()).add(item.get("view"))
     for entry in others:
-        spec, key, item, _ = entry
+        spec, key, item = entry
         opposite = page if spec["page"] == PROJECT else project
-        for identity in (("key", key), ("selector", item["selector"])):
+        for identity in identities(key, item):
             views = opposite.get(identity)
             if views and ("view" not in item or None in views or item["view"] in views):
                 yield entry
@@ -1134,12 +1141,11 @@ def prompt_lines(folder: Path, page: str, docs: Iterable[Spec], *, compact: bool
     for spec in docs:
         for key in sorted(spec["elements"], key=prompt_order):
             item = spec["elements"][key]
-            tasks = list(pending_tasks(item))
-            group = targets if tasks else others
-            group.append((spec, key, item, tasks))
+            group = targets if any(pending_tasks(item)) else others
+            group.append((spec, key, item))
     if not targets:
         yield "No pending tasks in this selection."
-        for spec, _, item, _ in others:
+        for spec, _, item in others:
             if "breakpoints" in item:
                 yield f"{spec['page']} `{item['selector']}` · {prompt_widths(item['breakpoints'])}"
         return
@@ -1154,9 +1160,9 @@ def prompt_lines(folder: Path, page: str, docs: Iterable[Spec], *, compact: bool
         yield from PROMPT_TRACKING
 
     for entry in targets:
-        yield from describe_element(entry)
+        yield from describe_element(entry, selected=True)
     for entry in matching_context(targets, others):
-        yield from describe_element(entry)
+        yield from describe_element(entry, selected=False)
 
 
 def prompt(args: argparse.Namespace) -> int:
@@ -1332,7 +1338,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         subcommand.add_argument(
             "--root",
             metavar="PATH",
-            help="root of the annotated application, where --dir, ui-spec.config.yaml and other relative paths "
+            help=f"root of the annotated application, where --dir, {CONFIG_FILE} and other relative paths "
             "start (default: current directory)",
         )
         subcommand.add_argument(

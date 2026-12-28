@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
+const read = path => readFileSync(new URL(path, import.meta.url));
 // The demo only serves bundled assets, even when invoked inside a private project.
 const files = new Map([
-  ['/', ['text/html', readFileSync(new URL('../demo/checkout.html', import.meta.url))]],
-  ['/demo.js', ['text/javascript', readFileSync(new URL('../demo/demo.js', import.meta.url))]],
-  [
-    '/overlay.js',
-    ['text/javascript', readFileSync(new URL('../skills/ui-spec/scripts/ui-spec-overlay.js', import.meta.url))]
-  ]
+  ['/', ['text/html', read('../demo/checkout.html')]],
+  ['/demo.js', ['text/javascript', read('../demo/demo.js')]],
+  ['/overlay.js', ['text/javascript', read('../skills/ui-spec/scripts/ui-spec-overlay.js')]]
 ]);
 const host = '127.0.0.1';
 const server = createServer((request, response) => {

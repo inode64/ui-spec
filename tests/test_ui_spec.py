@@ -195,17 +195,12 @@ class Format(unittest.TestCase):
 
 class Server(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.dir = Path(temporary.name) / "ui-spec"
-        quiet = mock.patch.object(uispec.Handler, "log_message", lambda *_: None)
-        quiet.start()
-        self.addCleanup(quiet.stop)
-        self.server = uispec.make_server(self.dir, port=0, origins={ALLOWED})
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ui-spec"
+        self.enterContext(mock.patch.object(uispec.Handler, "log_message", lambda *_: None))
+        self.server = self.enterContext(uispec.make_server(self.dir, port=0, origins={ALLOWED}))
         self.port = self.server.server_address[1]
         thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         thread.start()
-        self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
     def request(self, method, path, body=None, headers=None):
@@ -859,7 +854,7 @@ class Clean(unittest.TestCase):
         self.assertEqual(uispec.parse_yaml(self.path.read_text()), self.data)
 
     def test_rejects_stale_review_and_edits_during_cleanup(self):
-        revision = uispec.revision_of(self.path.read_bytes())
+        revision = self.revision()
         newer = self.path.read_text() + "# New edit\n"
         self.path.write_text(newer)
         self.assertIn("changed since review", self.command("clean", *self.scope, "--revision", revision, status=1))

@@ -65,10 +65,14 @@ class Overlay(unittest.TestCase):
             self.addCleanup(instance.shutdown)
         self.base = f"http://{ui.HOST}:{server.server_port}"
 
-    def open(self, path="/with-script.html", panel=True, config=None, **options):
+    def new_page(self, **options):
         page = self.browser.new_page(**options)
         self.addCleanup(page.close)
         page.set_default_timeout(TIMEOUT_MS)
+        return page
+
+    def open(self, path="/with-script.html", panel=True, config=None, **options):
+        page = self.new_page(**options)
         if config or not panel:
             settings = {**(config or {}), "ui": panel}
             page.add_init_script("window.UISpecConfig = " + json.dumps(settings))
@@ -92,19 +96,22 @@ class Overlay(unittest.TestCase):
         page.click("[data-act=inspect]")
         page.click(target)
 
-    def pause_reload(self, page):
+    def hold_request(self, page, action):
+        """Return the page request of a panel action before it reaches the server."""
         held = []
-        # Playwright can report the request before the route callback has captured it.
-        page.expose_function("reloadPaused", lambda: bool(held))
+        page.expose_function("requestHeld", lambda: bool(held))
         page.route(PAGE_REQUESTS, held.append, times=1)
-        with page.expect_request(PAGE_REQUESTS):
-            page.click("[data-act=reload]")
-        page.wait_for_function("() => window.reloadPaused()")
+        page.click(f"[data-act={action}]")
+        page.wait_for_function("() => window.requestHeld()")
         return held.pop()
 
+    def capture_clipboard(self, page):
+        page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+            value: {writeText: async text => { window.copied = text; }}
+        })""")
+
     def test_module_initialization_uses_one_panel_and_waits_for_both_documents(self):
-        p = self.browser.new_page()
-        self.addCleanup(p.close)
+        p = self.new_page()
         for path in ("src/index.js", "skills/ui-spec/scripts/ui-spec-overlay.js"):
             target = self.site / path
             target.parent.mkdir(parents=True)
@@ -1422,9 +1429,7 @@ class Overlay(unittest.TestCase):
             write_spec(path, data)
 
         p = self.open("/tabs.html")
-        p.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
-            value: {writeText: async text => { window.copied = text; }}
-        })""")
+        self.capture_clipboard(p)
         full = p.evaluate("UISpec.prompt()")
         self.assertEqual(full.count("Apply only the listed tasks"), 1)
         self.assertEqual(full.count("- [ ] Change page"), 1)
@@ -1498,9 +1503,7 @@ class Overlay(unittest.TestCase):
     def test_element_prompt_stays_available_when_clipboard_is_blocked(self):
         p = self.open()
         p.click("[data-k=pay]")
-        p.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
-            value: {writeText: async text => { window.copied = text; }}
-        })""")
+        self.capture_clipboard(p)
         p.click("[data-act=copy-el]")
         expect(p.locator(".stt")).to_have_text("Prompt copied")
         prompt = p.evaluate("window.copied")
@@ -1673,9 +1676,7 @@ class Overlay(unittest.TestCase):
         shutil.copyfile(ui.OVERLAY, self.site / "overlay.js")
         for width in (390, 820, 1440):
             with self.subTest(width=width):
-                p = self.browser.new_page(viewport={"width": width, "height": 840}, has_touch=width == 390)
-                self.addCleanup(p.close)
-                p.set_default_timeout(TIMEOUT_MS)
+                p = self.new_page(viewport={"width": width, "height": 840}, has_touch=width == 390)
                 p.goto(self.base + "/checkout.html")
                 expect(p.locator(".panel")).to_be_visible()
                 self.inspect(p, "#pay")
@@ -1694,8 +1695,7 @@ class Overlay(unittest.TestCase):
         shutil.copyfile(self.site / "checkout.html", demo / "index.html")
         shutil.copyfile(self.site / "demo.js", demo / "demo.js")
         shutil.copyfile(ui.OVERLAY, demo / "overlay.js")
-        page = self.browser.new_page()
-        self.addCleanup(page.close)
+        page = self.new_page()
         page.goto(self.base + "/ui-spec/demo/")
         expect(page.locator(".panel")).to_be_visible(timeout=TIMEOUT_MS)
         self.inspect(page, "#pay")
@@ -1722,19 +1722,12 @@ class Overlay(unittest.TestCase):
         self.assertEqual(p.inner_text("#total"), "27.00")
 
     def test_demo_at_three_widths(self):
-        p = self.browser.new_page()
-        self.addCleanup(p.close)
+        p = self.new_page()
         p.goto(self.api + "/")
         marker = p.locator("a.mark").get_attribute("href").removeprefix("javascript:")
         for width in (390, 820, 1440):
             touch = width < 1024
-            p = self.browser.new_page(
-                viewport={"width": width, "height": 900},
-                has_touch=touch,
-                is_mobile=touch,
-            )
-            self.addCleanup(p.close)
-            p.set_default_timeout(TIMEOUT_MS)
+            p = self.new_page(viewport={"width": width, "height": 900}, has_touch=touch, is_mobile=touch)
             for path in (
                 "/",
                 "/with-script.html",
@@ -1868,13 +1861,9 @@ class Overlay(unittest.TestCase):
         p.click("[data-k=pay]")
         original = p.input_value("[data-f=description]")
         p.fill("[data-f=description]", "First")
-        held = []
-        p.route(PAGE_REQUESTS, held.append, times=1)
-        p.expose_function("savePaused", lambda: bool(held))
-        p.click("[data-act=save]")
-        p.wait_for_function("() => window.savePaused()")
+        held = self.hold_request(p, "save")
         p.fill("[data-f=description]", "Latest")
-        held.pop().continue_()
+        held.continue_()
         expect(p.locator(".stt")).to_contain_text("New edits")
         expect(p.locator("[data-f=description]")).to_have_value("Latest")
         self.assertNotIn("First", p.evaluate("UISpec.prompt()"))
@@ -1930,7 +1919,7 @@ class Overlay(unittest.TestCase):
     def test_delayed_read_does_not_replace_edits(self):
         p = self.open()
         p.click("[data-k=pay]")
-        held = self.pause_reload(p)
+        held = self.hold_request(p, "reload")
         p.fill("[data-f=label]", "Keep this change")
         held.continue_()
         p.evaluate("UISpec.ready")
@@ -1941,7 +1930,7 @@ class Overlay(unittest.TestCase):
         p = self.open()
         p.click("[data-k=pay]")
         p.click("[data-t=chat]")
-        held = self.pause_reload(p)
+        held = self.hold_request(p, "reload")
         p.fill("[data-b=chat]", "Unsubmitted")
         held.continue_()
         p.evaluate("UISpec.ready")
@@ -1975,7 +1964,7 @@ class Overlay(unittest.TestCase):
 
     def test_stale_response_cannot_restore_an_old_route(self):
         p = self.open()
-        held = self.pause_reload(p)
+        held = self.hold_request(p, "reload")
         p.evaluate("""() => {
             window.oldRead = UISpec.ready;
             history.pushState(null, '', '/tabs.html');
@@ -2056,8 +2045,7 @@ class Overlay(unittest.TestCase):
         self.assertEqual(ui.parse_yaml(p.evaluate("UISpec.yaml()"))["page"], valid)
 
     def test_initial_pending_count_when_loaded_after_the_page(self):
-        p = self.browser.new_page()
-        self.addCleanup(p.close)
+        p = self.new_page()
         p.goto(self.base + "/")
         p.evaluate("""() => localStorage.setItem('uispec:v1:/', JSON.stringify({
             version: 1, page: '/', elements: {pay: {selector: '#pay', chat: ['Charge once']}}

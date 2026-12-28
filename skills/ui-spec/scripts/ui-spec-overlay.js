@@ -142,8 +142,11 @@
   const TEXT_FIELDS = ['view', 'label', 'description'];
   const ELEMENT_KEYS = ['selector', ...TEXT_FIELDS, 'breakpoints', 'devices', 'rules', 'before', 'chat'];
   const CHANGE_FIELDS = ['description', 'breakpoints', ...DEVICES.map(d => `devices.${d}`)];
+  function isMapping(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+  }
   function checkFields(value, keys, where) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Expected an object for ${where}`);
+    if (!isMapping(value)) throw new Error(`Expected an object for ${where}`);
     for (const key of Object.keys(value)) {
       if (!keys.includes(key)) throw new Error(`Unknown field ${key} in ${where}`);
     }
@@ -204,8 +207,7 @@
     checkFields(d, TOP_KEYS, 'UI Spec');
     if (!d.page || typeof d.page !== 'string') throw new Error('Expected a page');
     const { elements: entries = {} } = d;
-    if (!entries || Array.isArray(entries) || typeof entries !== 'object')
-      throw new Error('Expected an elements object');
+    if (!isMapping(entries)) throw new Error('Expected an elements object');
     const elements = Object.create(null);
     for (const [key, raw] of Object.entries(entries)) elements[key] = normalizeElement(key, raw);
     return { page: d.page, breakpoints: readBreakpoints(d.breakpoints), draft: {}, elements };
@@ -245,7 +247,7 @@
   const preparedValue = (value, saved) => (typeof value === 'string' && value !== saved ? value.trim() : value);
 
   function prepareElement(base, state, key, source) {
-    const previous = Object.hasOwn(base.elements, key) ? base.elements[key] : {};
+    const previous = base.elements[key] ?? {};
     const before = { ...source.before };
     const item = { ...source, devices: { ...source.devices }, before };
     for (const field of CHANGE_FIELDS) {
@@ -331,27 +333,11 @@
       return s;
     return JSON.stringify(s).replace(CONTROL, escapeControl);
   }
-  function yaml(v, ind) {
-    ind = ind || '';
-    if (Array.isArray(v)) {
-      return v.length ? v.map(x => `\n${ind}- ${scalar(x)}`).join('') : ' []';
-    }
-    if (v && typeof v === 'object') {
-      const ks = Object.keys(v);
-      return ks.length
-        ? ks
-            .map(
-              k =>
-                '\n' +
-                ind +
-                scalar(k) +
-                ':' +
-                (v[k] && typeof v[k] === 'object' ? yaml(v[k], `${ind}  `) : ` ${scalar(v[k])}`)
-            )
-            .join('')
-        : ' {}';
-    }
-    return ` ${scalar(v)}`;
+  function yaml(v, ind = '') {
+    if (Array.isArray(v)) return v.length ? v.map(x => `\n${ind}- ${scalar(x)}`).join('') : ' []';
+    if (!isMapping(v)) return ` ${scalar(v)}`;
+    const keys = Object.keys(v);
+    return keys.length ? keys.map(k => `\n${ind}${scalar(k)}:${yaml(v[k], `${ind}  `)}`).join('') : ' {}';
   }
   const toYAML = d =>
     `# UI Spec: ${d.page.replace(CONTROL, escapeControl)}\n# rules = permanent instructions · chat and before = pending requests${yaml(d)}\n`;
@@ -1232,11 +1218,9 @@ textarea{min-height:64px;resize:vertical}
   }
 
   const describeChange = value => (typeof value === 'object' && value ? describeWidths(value) : value || '(unset)');
-  function currentChange(it, field) {
-    // Only the view of an element shows a change, so one is selected.
-    const saved = fieldValue(active.saved.elements[/** @type {string} */ (sel)] ?? {}, field);
-    return describeChange(preparedValue(fieldValue(it, field), saved));
-  }
+  // Only the view of an element shows its fields and changes, so one is selected.
+  const savedValue = field => fieldValue(active.saved.elements[/** @type {string} */ (sel)] ?? {}, field);
+  const currentChange = (it, field) => describeChange(preparedValue(fieldValue(it, field), savedValue(field)));
 
   function viewChanges(it) {
     const fields = changedFields(it.before);
@@ -1417,8 +1401,8 @@ textarea{min-height:64px;resize:vertical}
     const [fields, key] = boxField(target);
     const current = fields[key] || '';
     const end = current.length;
-    const from = target.from == null ? end : Math.min(target.from, end);
-    const to = target.to == null ? end : Math.min(target.to, end);
+    const from = Math.min(target.from ?? end, end);
+    const to = Math.min(target.to ?? end, end);
     const before = current.slice(0, from),
       after = current.slice(to);
     // A draft is trimmed when added, so a trailing space there lets the sentence go on; a saved field stays as is.
@@ -1874,7 +1858,7 @@ textarea{min-height:64px;resize:vertical}
       if (current) current.textContent = currentChange(selectedItem(), t.dataset.f);
     }
     // A changed field proves there are edits. On a revert, other fields or drafts may still be dirty.
-    const saved = t.dataset.b ? '' : (fieldValue(active.saved.elements[sel] ?? {}, t.dataset.f) ?? '');
+    const saved = t.dataset.b ? '' : (savedValue(t.dataset.f) ?? '');
     const edited = t.value !== saved || dirty();
     editStatus(edited);
     refreshSaveState(edited);
