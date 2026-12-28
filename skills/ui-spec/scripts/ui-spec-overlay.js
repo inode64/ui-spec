@@ -1436,6 +1436,22 @@ textarea{min-height:64px;resize:vertical}
   /* ---------- selection on the page ---------- */
 
   const fromOverlay = e => e.composedPath().includes(host);
+  // Using the panel must not trigger the shortcuts of the page, close its menus or let a dialog take the focus back.
+  // The page can listen in the capture phase, so the events of the panel are handled and stopped on the window.
+  /** @param {(e: any, target: any) => void} [handler] */
+  function onPanel(type, handler = () => {}) {
+    addEventListener(
+      type,
+      e => {
+        if (!fromOverlay(e)) return;
+        e.stopImmediatePropagation();
+        handler(e, e.composedPath()[0]);
+      },
+      true
+    );
+    // A change of focus inside the panel does not leave its shadow tree.
+    root.addEventListener(type, e => handler(e, e.target));
+  }
   // The window sees the host of a shadow tree as the target. A selector cannot reach inside either.
   const targetOf = ({ target }) => (target.nodeType === 1 && target !== document.documentElement ? target : null);
   function showHl(el) {
@@ -1449,7 +1465,7 @@ textarea{min-height:64px;resize:vertical}
     hoverEl = null;
     hl.hidden = true;
   }
-  root.addEventListener('focusin', clearHover);
+  onPanel('focusin', clearHover);
   function setMode(m) {
     mode = m;
     panel.classList.toggle('selecting', !!m);
@@ -1733,8 +1749,7 @@ textarea{min-height:64px;resize:vertical}
 
   // Every data-act is on a button, and each button carries the data attributes that its own action reads.
   /** @typedef {HTMLButtonElement & { dataset: Record<string, string> }} ActionButton */
-  root.addEventListener('click', async e => {
-    const target = /** @type {Element} */ (e.target);
+  onPanel('click', async (e, target) => {
     const b = /** @type {ActionButton | null} */ (target.closest('[data-act]'));
     if (!b) return;
     const act = b.dataset.act;
@@ -1770,10 +1785,7 @@ textarea{min-height:64px;resize:vertical}
         showList();
         break;
       case 'open':
-        openElement(
-          b.dataset.k ?? b.value,
-          !(/** @type {MouseEvent} */ (e).detail) || matchMedia('(hover:hover)').matches
-        );
+        openElement(b.dataset.k ?? b.value, !e.detail || matchMedia('(hover:hover)').matches);
         break;
       case 'tab':
         tab = b.dataset.t;
@@ -1923,22 +1935,16 @@ textarea{min-height:64px;resize:vertical}
     editStatus(edited);
     refreshSaveState(edited);
   });
-  root.addEventListener('focusout', e => {
-    const t = /** @type {HTMLTextAreaElement} */ (e.target);
+  onPanel('focusout', (_, t) => {
     if (t.tagName !== 'TEXTAREA' || !(t.dataset.b || t.dataset.f)) return;
     lastBox = { ...boxTarget(t), from: t.selectionStart, to: t.selectionEnd, sel, tab };
   });
-  // Using the panel must not trigger the shortcuts of the page, close its menus or let a dialog take the focus back.
-  const KEY_EVENTS = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
-  for (const t of [...POINTER_EVENTS, 'focusin', 'focusout', ...KEY_EVENTS])
-    host.addEventListener(t, e => e.stopPropagation(), { passive: true });
-  // Nor may a button take the focus from a menu that closes without it. Text boxes need it.
-  root.addEventListener('mousedown', e => {
-    const target = /** @type {Element} */ (e.target);
+  // A button may not take the focus from a menu that closes without it. Text boxes need it.
+  onPanel('mousedown', (e, target) => {
     if (!root.activeElement && target.closest('button')) e.preventDefault();
   });
   // Inside the panel, Ctrl+S or Cmd+S saves the spec instead of the page.
-  host.addEventListener('keydown', e => {
+  onPanel('keydown', e => {
     // The browser would close the modal dialog that contains the panel.
     if (e.key === 'Escape') e.preventDefault();
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
@@ -1946,6 +1952,8 @@ textarea{min-height:64px;resize:vertical}
       save();
     }
   });
+  const KEY_EVENTS = ['keyup', 'keypress', 'copy', 'cut', 'paste'];
+  for (const t of [...POINTER_EVENTS, 'wheel', 'focus', 'blur', ...KEY_EVENTS]) onPanel(t);
   resetView = () => {
     sel = null;
     view = 'list';

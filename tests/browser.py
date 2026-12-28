@@ -745,20 +745,37 @@ class Overlay(unittest.TestCase):
         self.assertTrue(p.evaluate("window.opened"))
 
     def test_using_the_panel_does_not_disturb_the_open_dialog_of_the_page(self):
+        for capture in (False, True):
+            with self.subTest(capture=capture):
+                self.use_the_panel_beside_a_dialog(capture)
+
+    def use_the_panel_beside_a_dialog(self, capture):
         p = self.open()
-        p.evaluate("""() => {
+        p.evaluate(
+            """capture => {
+            const on = (type, listener) => document.addEventListener(type, listener, {capture, passive: false});
             const dialog = document.createElement('div');
             dialog.id = 'coupon';
             dialog.role = 'dialog';
             dialog.tabIndex = -1;
             dialog.innerHTML = '<button id="redeem">Redeem</button>';
             document.querySelector('#checkout').prepend(dialog);
-            document.addEventListener('click', e => { if (!dialog.contains(e.target)) dialog.hidden = true; });
-            document.addEventListener('keydown', e => { if (e.key === 'Escape') dialog.hidden = true; });
-            document.addEventListener('focusin', e => { if (!dialog.contains(e.target)) dialog.focus(); });
-            document.addEventListener('paste', e => e.preventDefault());
-        }""")
+            on('click', e => { if (!dialog.contains(e.target)) dialog.hidden = true; });
+            on('keydown', e => { if (e.key === 'Escape') dialog.hidden = true; });
+            on('focusin', e => { if (!dialog.contains(e.target)) dialog.focus(); });
+            for (const type of ['paste', 'wheel']) on(type, e => e.preventDefault());
+        }""",
+            capture,
+        )
         dialog, field = p.locator("#coupon"), p.locator("[data-f=description]")
+        p.click("[data-act=export]")
+        p.click("[data-t=import]")
+        p.fill(".mt", "line\n" * 200)
+        p.evaluate("document.querySelector('#uispec-host').shadowRoot.querySelector('.mt').scrollTo(0, 0)")
+        p.hover(".mt")
+        p.mouse.wheel(0, 200)
+        p.wait_for_function("document.querySelector('#uispec-host').shadowRoot.querySelector('.mt').scrollTop > 0")
+        p.click("[data-act=mclose]")
         p.click("[data-act=inspect]")
         p.focus("#redeem")
         p.keyboard.press("Escape")

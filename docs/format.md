@@ -127,8 +127,9 @@ Several routes can share a page, and one route can contain several views.
   missing, a matching control in another view keeps its own annotations.
   See the [tabbed demo](../demo/tabs.html).
 - **Menus and dialogs.** Open the menu or dialog first and then choose **Select element**. Clicks and
-  keys in the panel do not reach the page, so it usually stays open. One that closes when it loses the
-  focus does so when you click a text box of the panel, with the element already selected.
+  keys in the panel do not reach the page, so it usually stays open. Only a page that listens for them on
+  `window` in the capture phase, from before the inspector loads, can still see them. One that closes when
+  it loses the focus does so when you click a text box of the panel, with the element already selected.
 - **Modal dialogs.** The browser blocks everything outside a native `<dialog>` opened with
   `showModal()`, so the inspector moves inside until it closes. It cannot enter a dialog that a web
   component keeps in its shadow tree. Open that one with `show()` from the browser console.

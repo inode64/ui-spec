@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed in the inspector
+
+- Keep the clicks, keys and focus of the panel away from pages that listen in the capture phase. The menus
+  and dialogs of Headless UI and React Aria no longer close, and `focus-trap` no longer blocks the panel.
+- Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
+
 ## 1.1.0
 
 - Declare Node.js 22 as the oldest supported version in `package.json`.
