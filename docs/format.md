@@ -170,7 +170,7 @@ elements:
 | `version` | Always the integer `1` |
 | `page` | A route starting with `/` or the reserved value `@global` |
 | `breakpoints` | Optional for documents and individual elements. Minimum widths in CSS pixels must satisfy `0 < tablet < desktop`. |
-| `elements.<key>` | An element's `id`, its `data-ui-id` or its CSS path if neither exists |
+| `elements.<key>` | An element's `id`, its `data-ui-id` or, without a free one, its CSS path |
 | `selector` | CSS selector that locates the element |
 | `view` | CSS selector for the tab panel or dialog containing the element |
 | `label` | A human-readable name |
@@ -244,16 +244,17 @@ Values such as `no`, `on` and `10:30` remain text under YAML 1.2.
 ## Stable identifiers
 
 Keys and selectors should survive changes to the HTML. For elements without an `id` or `data-ui-id`,
-the inspector stores a CSS path. When you select an existing element, the inspector reuses its saved key
-even if that key differs from the ID.
+or when another element of the view has the same one, the inspector stores a CSS path. The path starts
+at the nearest ID that leads to that element alone. When you select an existing element, the inspector
+reuses its saved key even if that key differs from the ID.
 
 After a reorder, `main > form > button:nth-of-type(2)` can match another button. In `#summary > h3`
 the ID belongs to the panel. Inserting a new heading can change the first match. The inspector warns
 when you select such elements. `npx ui-spec check` warns if they have rules or pending work.
 Give the target its own ID and update its key and selector.
 
-If several elements in the view match a selector, such as a repeated ID, the inspector warns and
-outlines the first one. A selector cannot reach inside a shadow tree, so selecting something there
+If several elements in the view match a saved selector, such as an ID that the page repeats later, the
+inspector warns and outlines the first one. A selector cannot reach inside a shadow tree, so selecting something there
 annotates the custom element that hosts it.
 
 ## The inspector panel

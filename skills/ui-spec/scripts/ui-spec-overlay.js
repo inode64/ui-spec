@@ -370,15 +370,17 @@
   const idOf = (/** @type {Element} */ el) => el.getAttribute('id');
   const idSelector = id => `#${CSS.escape(id)}`;
   const dataSelector = (name, value) => `[data-ui-${name}="${CSS.escape(value)}"]`;
-  function cssPath(el) {
-    if (idOf(el)) return idSelector(idOf(el));
-    if (el.dataset?.uiId) return dataSelector('id', el.dataset.uiId);
+  // Pages do repeat an id, and the first element that has it can be another one.
+  const single = (selector, scope = /** @type {ParentNode} */ (document)) =>
+    !!selector && scope.querySelectorAll(selector).length === 1;
+  /** @returns {string} */
+  function cssPath(el, scope = /** @type {ParentNode} */ (document)) {
+    const uiId = el.dataset?.uiId && dataSelector('id', el.dataset.uiId);
+    if (!single(idOf(el) && idSelector(idOf(el)), scope) && single(uiId, scope)) return uiId;
     const parts = [];
     while (el && el.nodeType === 1 && el !== document.documentElement) {
-      if (idOf(el)) {
-        parts.unshift(idSelector(idOf(el)));
-        break;
-      }
+      const path = idOf(el) ? [idSelector(idOf(el)), ...parts].join(' > ') : '';
+      if (single(path, scope)) return path;
       // SVG names such as foreignObject keep their case and a name such as o:p needs an escape.
       let s = CSS.escape(el.localName);
       const p = el.parentElement;
@@ -392,13 +394,13 @@
     return parts.join(' > ');
   }
   // A view is a part of the page shown on its own: a tab panel, a dialog or a container marked data-ui-view. null
-  // means the element is in no view; '' that its view has no id or data-ui-view to refer to.
+  // means the element is in no view; '' that its view has no id or data-ui-view of its own to refer to.
   const VIEW = '[data-ui-view],[role=tabpanel],[role=dialog],dialog';
   function viewOf(el) {
     const v = el.parentElement?.closest(VIEW);
     if (!v) return null;
-    if (v.dataset.uiView) return dataSelector('view', v.dataset.uiView);
-    return idOf(v) ? idSelector(idOf(v)) : '';
+    const own = v.dataset.uiView ? dataSelector('view', v.dataset.uiView) : idOf(v) && idSelector(idOf(v));
+    return single(own) ? own : '';
   }
   function stable(selector) {
     // Escaped punctuation and leading digits belong to the ID, even when CSS.escape adds a space.
@@ -1341,8 +1343,8 @@ textarea{min-height:64px;resize:vertical}
     const content = tab === 'description' ? descriptionTab(it) : tab === 'devices' ? devicesTab(it) : entryEditor(it);
     return `<div class="eh">${BACK}
         <div><div class="ek">${esc(el ? tagOf(el) : '?')}${txt ? ` · "${esc(txt)}"` : ''}</div><div class="es">${esc(it.selector)}${it.view ? ` · in ${esc(it.view)}` : ''}</div></div></div>
-      ${el && viewOf(el) === '' ? warning('This element is inside a tab panel or dialog without an id. Give that container an id or data-ui-view so the AI can locate this view.') : ''}
-      ${stable(it.selector) ? '' : warning('This element has no stable identifier. Give it an id or data-ui-id; otherwise the reference breaks when the HTML changes.')}
+      ${el && viewOf(el) === '' ? warning('This element is inside a tab panel or dialog without an id of its own. Give that container a unique id or data-ui-view so the AI can locate this view.') : ''}
+      ${stable(it.selector) ? '' : warning('This element has no stable identifier. Give it a unique id or data-ui-id; otherwise the reference breaks when the HTML changes.')}
       ${el ? '' : warning('Not on the page in its current state.')}
       ${el && scopeOf(it.view).querySelectorAll(it.selector).length > 1 ? warning('Several elements match this selector and the outline marks the first one. Give each its own id or data-ui-id.') : ''}
       <label class="f"><span>Name for people</span><input data-f="label" value="${esc(it.label)}"></label>
@@ -1490,12 +1492,12 @@ textarea{min-height:64px;resize:vertical}
   /** @param {HTMLElement | SVGElement} el */
   function selectElement(el) {
     setMode(null);
-    const selector = cssPath(el);
+    const container = viewOf(el);
+    const selector = cssPath(el, scopeOf(container) ?? document);
     const { elements } = active.state;
     const keys = Object.keys(elements);
     // A saved key can be unrelated to the DOM id, even when another entry uses that id as its key.
     const matches = key => find(elements[key]) === el;
-    const container = viewOf(el);
     let k =
       keys.find(key => elements[key].view === container && elements[key].selector === selector && matches(key)) ??
       keys.find(key => elements[key].selector === selector && matches(key)) ??

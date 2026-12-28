@@ -22,6 +22,8 @@
 - Save working selectors for SVG elements such as `foreignObject` and for names such as `o:p`.
 - Save working selectors in forms with a field named `id` or `children`, and let such a form be selected.
 - Warn when several elements match the selector of an annotation.
+- Save the exact path of an element whose `id` or `data-ui-id` is repeated in its view, instead of a
+  selector that led to the first one.
 - Export keys longer than 1,024 characters as YAML that `check` can read.
 - Let `initUISpec()` try again after a failed download.
 - Select disabled controls with a click or a tap.

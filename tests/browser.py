@@ -250,14 +250,46 @@ class Overlay(unittest.TestCase):
     def test_panel_warns_when_a_selector_matches_several_elements(self):
         p = self.open("/")
         p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `<div style="padding-top:120px">
-            <b id="price">First</b> <b id="price">Second</b> <b id="single">Third</b></div>`)""")
+            <b id="price">First</b></div>`)""")
         repeated = p.locator(".warn", has_text="Several elements match")
-        self.inspect(p, "text=Second")
-        expect(p.locator(".ek")).to_contain_text("First")
-        expect(repeated).to_have_count(1)
-        self.inspect(p, "#single")
-        expect(p.locator(".es")).to_have_text("#single")
+        self.inspect(p, "#price")
+        expect(p.locator(".es")).to_have_text("#price")
         expect(repeated).to_have_count(0)
+        # The page repeats the id once the selector is saved.
+        p.evaluate("""() => {
+            document.querySelector('#price').insertAdjacentHTML('afterend', '<b id="price">Second</b>');
+            document.body.click();
+        }""")
+        expect(repeated).to_have_count(1)
+        self.inspect(p, "text=First")
+        expect(p.locator(".es")).to_have_text("#price")
+        self.inspect(p, "text=Second")
+        expect(p.locator(".es")).to_have_text("body > div > b:nth-of-type(2)")
+        expect(repeated).to_have_count(0)
+
+    def test_a_repeated_id_does_not_identify_an_element(self):
+        p = self.open("/")
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `<main style="padding-top:120px">
+            <p id="row"><b id="price">First</b></p>
+            <p id="row"><b id="price">Second</b> <i>Each</i> <u id="price" data-ui-id="tax">Tax</u></p>
+            <section role="tabpanel" id="panel"><b id="total">Third</b></section>
+            <section role="tabpanel" id="panel"><b id="total">Fourth</b></section></main>`)""")
+        for text, selector in (
+            ("Second", "body > main > p:nth-of-type(2) > b"),
+            ("Each", "#row > i"),
+            ("Tax", '[data-ui-id="tax"]'),
+            ("Fourth", "body > main > section:nth-of-type(2) > b"),
+        ):
+            with self.subTest(text):
+                self.inspect(p, f"text={text}")
+                # A view would follow the selector.
+                expect(p.locator(".es")).to_have_text(selector)
+                expect(p.locator(".ek")).to_contain_text(text)
+                self.assertEqual(p.evaluate("css => document.querySelector(css).textContent", selector), text)
+        p.click("[data-act=tab][data-t=chat]")
+        p.click("[data-act=pick]")
+        p.click("text=Second")
+        expect(p.locator("[data-b=chat]")).to_have_value("`body > main > p:nth-of-type(2) > b` ")
 
     def test_repeated_selectors_stay_in_their_saved_views(self):
         path = self.specs / "tabs_html.yaml"
