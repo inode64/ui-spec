@@ -564,15 +564,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         port = port or str(DEFAULT_WEB_PORTS["http"])
         if name not in (HOST, LOCALHOST) or port != str(self.server.server_address[1]):
             return self.fail(HTTPStatus.FORBIDDEN, f"use {self.server.base}")
+        try:
+            url = urlsplit(self.path)
+        except ValueError as err:
+            return self.fail(HTTPStatus.BAD_REQUEST, str(err))
         if self.server.browser_key:
-            return self.browser_request(self.server.browser_key)
+            return self.browser_request(url, self.server.browser_key)
         origin = self.headers.get("Origin")
         if origin is not None:
             if not allowed_origin(origin, self.server.origins):
                 message = f"origin {origin} is not allowed: restart with --origin {origin}"
                 return self.fail(HTTPStatus.FORBIDDEN, message)
             self.cors = origin
-        url = urlsplit(self.path)
         if self.command == "OPTIONS":
             return self.preflight()
         if url.path == SPEC_PATH:
@@ -584,12 +587,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.server.browser_key:
             super().log_request(code, size)
 
-    def browser_request(self, expected: str) -> None:
+    def browser_request(self, url: SplitResult, expected: str) -> None:
         # Even localhost pages accepted by serve must not access the private browser session.
         key = self.headers.get("X-UI-Spec-Session", "")
         if not key.isascii() or not secrets.compare_digest(key, expected):
             return self.fail(HTTPStatus.FORBIDDEN, "browser session required")
-        url = urlsplit(self.path)
         if self.command == "GET" and url.path == SPEC_PATH + "/ready":
             self.server.browser_ready.set()
             return self.send(HTTPStatus.NO_CONTENT, JSON_TYPE, b"")

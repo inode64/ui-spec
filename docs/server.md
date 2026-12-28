@@ -108,7 +108,7 @@ crashes while holding a lock, confirm that no writer is running before removing 
 
 | HTTP status | Cause |
 | --- | --- |
-| 400 | Invalid page key or JSON, a [format](format.md) violation, or a document for a different page |
+| 400 | Invalid URL, page key or JSON, a [format](format.md) violation, or a document for a different page |
 | 403 | Unauthorized origin or invalid `Host` header |
 | 404 / 405 | Unknown route or unsupported method |
 | 409 | The revision changed, another writer holds the lock or another route owns the file. Choose distinct page names for colliding routes. |

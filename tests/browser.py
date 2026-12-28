@@ -671,6 +671,92 @@ class Overlay(unittest.TestCase):
         expect(move).to_have_accessible_name("Move up")
         self.assertGreater(panel.bounding_box()["y"], 300)
 
+    def test_disabled_controls_can_be_selected(self):
+        # Chromium sends no click to them nor to what they contain.
+        for touch in (False, True):
+            p = self.open(has_touch=touch)
+            p.evaluate("""() => {
+                document.querySelector('#discount').disabled = true;
+                document.querySelector('#pay').disabled = true;
+                document.querySelector('#pay').innerHTML = '<span id="pay-label">Pay</span>';
+            }""")
+            for target in ("#discount", "#pay-label"):
+                with self.subTest(touch=touch, target=target):
+                    p.click("[data-act=inspect]")
+                    box = p.locator(target).bounding_box()
+                    center = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                    (p.touchscreen.tap if touch else p.mouse.click)(*center)
+                    expect(p.locator(".es")).to_have_text(target)
+                    expect(p.locator(".banner")).to_be_hidden()
+
+    def test_a_middle_click_does_not_open_a_link_while_selecting(self):
+        p = self.open()
+        p.evaluate("addEventListener('auxclick', e => { window.opened = !e.defaultPrevented; })")
+        link = p.get_by_role("link", name="Tabs")
+        p.click("[data-act=inspect]")
+        link.click(button="middle")
+        self.assertIsNone(p.evaluate("window.opened"))
+        p.click("[data-act=cancel-mode]")
+        link.click(button="middle")
+        self.assertTrue(p.evaluate("window.opened"))
+
+    def test_using_the_panel_does_not_disturb_the_open_dialog_of_the_page(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const dialog = document.createElement('div');
+            dialog.id = 'coupon';
+            dialog.role = 'dialog';
+            dialog.tabIndex = -1;
+            dialog.innerHTML = '<button id="redeem">Redeem</button>';
+            document.querySelector('#checkout').prepend(dialog);
+            document.addEventListener('click', e => { if (!dialog.contains(e.target)) dialog.hidden = true; });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') dialog.hidden = true; });
+            document.addEventListener('focusin', e => { if (!dialog.contains(e.target)) dialog.focus(); });
+            document.addEventListener('paste', e => e.preventDefault());
+        }""")
+        dialog, field = p.locator("#coupon"), p.locator("[data-f=description]")
+        p.click("[data-act=inspect]")
+        p.focus("#redeem")
+        p.keyboard.press("Escape")
+        expect(p.locator(".banner")).to_be_hidden()
+        self.inspect(p, "#redeem")
+        expect(p.locator(".es")).to_have_text("#redeem · in #coupon")
+        field.click()
+        p.keyboard.type("Copy ")
+        p.keyboard.press("Control+a")
+        p.keyboard.press("Control+c")
+        p.keyboard.press("End")
+        p.keyboard.press("Control+v")
+        expect(field).to_have_value("Copy Copy ")
+        p.keyboard.press("Escape")
+        expect(dialog).to_be_visible()
+        p.focus("#redeem")
+        p.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+
+    def test_inspector_returns_after_the_page_replaces_its_body(self):
+        p = self.open()
+        p.click("[data-k=pay]")
+        p.fill("[data-f=description]", "Send a receipt")
+        p.evaluate("""() => {
+            const next = document.createElement('body');
+            next.innerHTML = '<button id="pay">Pay</button>';
+            document.body.replaceWith(next);
+        }""")
+        expect(p.locator("[data-f=description]")).to_have_value("Send a receipt")
+        self.save(p)
+        expect(p.locator("#uispec-host")).to_have_count(1)
+
+    def test_the_printed_page_omits_the_inspector(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const panel = document.querySelector('#uispec-host').shadowRoot.querySelector('.panel');
+            addEventListener('beforeprint', () => { window.printed = panel.checkVisibility(); });
+        }""")
+        p.pdf()
+        self.assertIs(p.evaluate("window.printed"), False)
+        expect(p.locator(".panel")).to_be_visible()
+
     def test_can_move_touch_selection_instructions_off_a_control(self):
         p = self.open(viewport=PHONE, has_touch=True, is_mobile=True)
         p.evaluate("""() => {
@@ -2031,6 +2117,20 @@ class Overlay(unittest.TestCase):
         p.evaluate("UISpec.ready")
         self.assertEqual(p.input_value("[data-f=label]"), "Keep this change")
         expect(p.locator("[data-act=save]")).to_be_enabled()
+
+    def test_a_good_read_unblocks_the_edits_made_after_a_failed_one(self):
+        p = self.open()
+        p.click("[data-k=pay]")
+        p.route(PAGE_REQUESTS, lambda route: route.fulfill(status=500, json={"error": "Busy"}), times=1)
+        self.reload(p)
+        self.assertIn("Busy", p.evaluate("UISpec.error"))
+        held = self.hold_request(p, "reload")
+        p.fill("[data-f=label]", "Keep this change")
+        held.continue_()
+        p.evaluate("UISpec.ready")
+        self.assertIsNone(p.evaluate("UISpec.error"))
+        self.save(p)
+        self.assertEqual(read_spec(self.page_file)["elements"]["pay"]["label"], "Keep this change")
 
     def test_delayed_read_does_not_replace_unsubmitted_draft(self):
         p = self.open()

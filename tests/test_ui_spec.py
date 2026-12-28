@@ -247,6 +247,11 @@ class Server(unittest.TestCase):
         payload = json.loads(data) if data and response.getheader("Content-Type", "").startswith(JSON_TYPE) else data
         return response, payload
 
+    def raw_request(self, line):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client, client.makefile("rb") as reply:
+            client.sendall(f"{line} HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+            return reply.read()
+
     def test_saves_and_reads_the_page_file(self):
         response, payload = self.request("GET", CART)
         self.assertEqual(response.status, 200)
@@ -398,9 +403,11 @@ class Server(unittest.TestCase):
                     self.assertEqual(response.status, 405)
                     self.assertEqual(response.getheader("Allow"), allow)
         # http.client would hide a body sent after the headers of a HEAD response.
-        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client, client.makefile("rb") as reply:
-            client.sendall(f"HEAD / HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
-            self.assertTrue(reply.read().endswith(b"\r\n\r\n"))
+        self.assertTrue(self.raw_request("HEAD /").endswith(b"\r\n\r\n"))
+
+    def test_a_malformed_url_is_a_bad_request(self):
+        # http.client refuses to send it.
+        self.assertIn(b" 400 ", self.raw_request("GET http://[/ui-spec").splitlines()[0])
 
     def test_explicit_default_ports_match_browser_origins_without_permitting_other_ports(self):
         for configured, reported, other in (

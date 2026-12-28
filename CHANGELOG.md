@@ -20,6 +20,13 @@
 - Warn when several elements match the selector of an annotation.
 - Export keys longer than 1,024 characters as YAML that `check` can read.
 - Let `initUISpec()` try again after a failed download.
+- Select disabled controls with a click or a tap.
+- Keep clicks, keys, focus and pasted text of the panel away from the page. They no longer close
+  its menus and dialogs, and a dialog that holds the focus lets you type in the panel.
+- Stop a middle click from opening a link while you select an element.
+- Return to the page when a router such as Turbo replaces its body.
+- Leave the inspector out of the printed page.
+- Save the edits that a reload kept after an earlier failed read.
 
 ### Fixed in the commands
 
@@ -33,7 +40,7 @@
 - Leave absolute directories out of system errors in HTTP replies and reports.
 - Report invalid characters in `--page` and invalid YAML escapes as errors without a traceback.
 - Write UTF-8 when an assistant runs `ui-spec.py` directly under another encoding.
-- Answer HEAD requests with 405, like other unsupported methods.
+- Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 
 ## 1.0.0
 

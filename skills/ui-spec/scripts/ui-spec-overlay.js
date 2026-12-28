@@ -679,6 +679,7 @@
     ready = Promise.all([call(PROJECT), call(page)])
       .then(([shared, local]) => {
         if (token !== generation) return;
+        readError = '';
         if (JSON.stringify(active.state) !== before) {
           setStatus('Kept your edits. Reload again to discard them.');
           return;
@@ -686,7 +687,6 @@
         [projectDoc, pageDoc] = documents(shared, local);
         active = documentFor(active.key);
         resetView();
-        readError = '';
         setStatus(active.revision === MISSING ? `${active.file} does not exist yet` : `Loaded from ${active.file}`);
       })
       .catch(e => {
@@ -948,9 +948,14 @@ textarea{min-height:64px;resize:vertical}
   const pageCss = document.createElement('style');
   pageCss.textContent = `html.${MODE_CLASS},html.${MODE_CLASS} *{cursor:crosshair!important}`;
 
+  function attach() {
+    if (!host.isConnected) (document.body || document.documentElement).append(host);
+    if (!pageCss.isConnected) document.head?.append(pageCss);
+  }
   function mount() {
-    (document.body || document.documentElement).appendChild(host);
-    document.head?.appendChild(pageCss);
+    attach();
+    // Turbo and similar routers replace the whole body, and the inspector with it.
+    setInterval(attach, REFRESH_MS);
     if (CFG.endpoint) $('[data-act=reload]').textContent = 'Reload from repository';
     render();
   }
@@ -1374,6 +1379,13 @@ textarea{min-height:64px;resize:vertical}
     redraw();
     refreshRecovery();
   }, REFRESH_MS);
+  // Emulating print keeps the panel, but the printed page must not include it.
+  addEventListener('beforeprint', () => {
+    layout.hidden = true;
+  });
+  addEventListener('afterprint', () => {
+    layout.hidden = false;
+  });
   // Page handlers may change the active view or the selected element's preview.
   let liveT;
   for (const t of ['input', 'change', 'click'])
@@ -1479,24 +1491,30 @@ textarea{min-height:64px;resize:vertical}
     if (mode === 'pick') insertReference(el);
     else selectElement(el);
   }
+  // Fieldsets and options also match :disabled, but they do get the click.
+  const NO_CLICK = ':disabled:not(fieldset, optgroup, option)';
   const block = e => {
     if (!mode || fromOverlay(e)) return;
     // Let the browser scroll or synthesize the click that selects the tapped element.
     if (!e.type.startsWith('touch') && !(e.type.startsWith('pointer') && e.pointerType === 'touch')) e.preventDefault();
     e.stopImmediatePropagation();
+    if (e.type !== 'pointerup' || e.button !== 0) return;
+    const t = targetOf(e);
+    if (t?.closest(NO_CLICK)) choose(t);
   };
-  for (const t of [
+  const POINTER_EVENTS = [
     'pointerdown',
     'mousedown',
     'pointerup',
     'mouseup',
+    'auxclick',
     'dblclick',
     'contextmenu',
     'touchstart',
     'touchmove',
     'touchend'
-  ])
-    addEventListener(t, block, { capture: true, passive: false });
+  ];
+  for (const t of POINTER_EVENTS) addEventListener(t, block, { capture: true, passive: false });
   addEventListener(
     'click',
     e => {
@@ -1527,29 +1545,18 @@ textarea{min-height:64px;resize:vertical}
   addEventListener(
     'keydown',
     e => {
-      if (isToggleKey(e)) {
-        e.preventDefault();
-        openPanel(!isOpen);
-        return;
-      }
-      if (e.key === 'Escape') {
-        if (mode) {
-          e.preventDefault();
-          setMode(null);
-        } else if (!$('.modal').hidden) $('.modal').hidden = true;
-        return;
-      }
-      if (!mode || !hoverEl) return;
-      const parent = parentOf(hoverEl);
-      if (e.key === 'ArrowUp' && parent) {
-        e.preventDefault();
-        hoverEl = parent;
-        showHl(parent);
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        choose(hoverEl);
-      }
+      const modal = $('.modal');
+      if (isToggleKey(e)) openPanel(!isOpen);
+      else if (e.key === 'Escape' && mode) setMode(null);
+      else if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
+      else if (e.key === 'ArrowUp' && mode && hoverEl && parentOf(hoverEl)) {
+        hoverEl = parentOf(hoverEl);
+        showHl(hoverEl);
+      } else if (e.key === 'Enter' && mode && hoverEl) choose(hoverEl);
+      else return;
+      // The page may close the dialog being annotated with the same key.
+      e.preventDefault();
+      e.stopImmediatePropagation();
     },
     true
   );
@@ -1735,7 +1742,6 @@ textarea{min-height:64px;resize:vertical}
         showList();
         break;
       case 'open':
-        e.stopPropagation();
         openElement(
           b.dataset.k ?? b.value,
           !(/** @type {MouseEvent} */ (e).detail) || matchMedia('(hover:hover)').matches
@@ -1894,11 +1900,10 @@ textarea{min-height:64px;resize:vertical}
     if (t.tagName !== 'TEXTAREA' || !(t.dataset.b || t.dataset.f)) return;
     lastBox = { ...boxTarget(t), from: t.selectionStart, to: t.selectionEnd, sel, tab };
   });
-  // Typing in the panel must not trigger the page's own keyboard shortcuts.
-  for (const t of /** @type {const} */ (['keydown', 'keyup', 'keypress']))
-    host.addEventListener(t, e => {
-      if (!isToggleKey(e) && e.key !== 'Escape') e.stopPropagation();
-    });
+  // Using the panel must not trigger the shortcuts of the page, close its menus or let a dialog take the focus back.
+  const KEY_EVENTS = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
+  for (const t of [...POINTER_EVENTS, 'click', 'focusin', 'focusout', ...KEY_EVENTS])
+    host.addEventListener(t, e => e.stopPropagation(), { passive: true });
   // Inside the panel, Ctrl+S or Cmd+S saves the spec instead of the page.
   host.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
