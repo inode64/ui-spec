@@ -57,13 +57,16 @@ function inspect() {
   if (location.origin !== site) return;
   const findHost = () => document.getElementById('uispec-host');
   let host;
+  // The panel that the page includes. The dialog of a web component can hide it from the document later.
+  let other;
   function update() {
     const enabled = allowed(location);
+    if (!host) other ??= findHost();
     if (host) {
       // The inspector is there once its host is.
       if (!enabled) /** @type {UISpec} */ (window.UISpec).close();
       host.style.display = enabled ? '' : 'none';
-    } else if (enabled && !findHost()) {
+    } else if (enabled && !other) {
       window.UISpecConfig = { endpoint: '/ui-spec' };
       globalThis.startOverlay(request);
       host = findHost();

@@ -968,13 +968,19 @@ textarea{min-height:64px;resize:vertical}
   showMoveDirection();
   NARROW_PANEL.addEventListener('change', showMoveDirection);
 
+  // Web components keep their dialogs in a shadow tree, which a selector does not enter.
+  /** @returns {Element[]} */
+  const modalsIn = scope => [
+    ...scope.querySelectorAll('dialog:modal'),
+    ...[...scope.querySelectorAll('*')].flatMap(el => (el.shadowRoot ? modalsIn(el.shadowRoot) : []))
+  ];
   // In the order in which they opened, which can differ from the one they have in the document.
   let dialogs = /** @type {Element[]} */ ([]);
   function attach() {
     // Libraries that draw their own dialogs mark the rest of the page as inert.
     host.inert = false;
     // The browser does the same outside the last modal dialog, so the inspector has to be inside.
-    const modal = [...document.querySelectorAll('dialog:modal')];
+    const modal = modalsIn(document);
     dialogs = [...dialogs.filter(d => modal.includes(d)), ...modal.filter(d => !dialogs.includes(d))];
     const dialog = dialogs.at(-1);
     const parent = dialog ?? document.body ?? document.documentElement;
@@ -985,7 +991,9 @@ textarea{min-height:64px;resize:vertical}
     if (dialog) host.showPopover?.();
   }
   function mount() {
-    attach();
+    // The browser extension looks for the host in the document, before a dialog of a web component can hold it.
+    (document.body ?? document.documentElement).append(host);
+    setTimeout(attach);
     document.adoptedStyleSheets.push(styleSheet(`html.${MODE_CLASS},html.${MODE_CLASS} *{cursor:crosshair!important}`));
     // A dialog opens or closes.
     addEventListener('toggle', attach, true);

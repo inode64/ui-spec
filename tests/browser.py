@@ -888,6 +888,33 @@ class Overlay(unittest.TestCase):
         expect(p.locator("body > #uispec-host")).to_have_count(1)
         expect(p.locator("[data-f=description]")).to_have_value("Close edit")
 
+    def test_a_modal_dialog_of_a_web_component_can_be_annotated(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const box = document.createElement('x-dialog');
+            box.innerHTML = '<button id="agree">Agree</button>';
+            document.body.append(box);
+            // Libraries such as Material Web and Web Awesome nest components around the dialog.
+            const inner = box.attachShadow({mode: 'open'}).appendChild(document.createElement('x-frame'));
+            inner.innerHTML = '<slot></slot>';
+            inner.attachShadow({mode: 'open'}).innerHTML =
+                '<dialog><button class="close">Close</button><slot></slot></dialog>';
+            window.dialog = inner.shadowRoot.firstChild;
+            dialog.showModal();
+        }""")
+        expect(p.locator("dialog > #uispec-host")).to_have_count(1)
+        self.inspect(p, "#agree")
+        expect(p.locator(".es")).to_have_text("#agree")
+        p.click("[data-f=description]")
+        p.keyboard.type("Ask first")
+        p.keyboard.press("Escape")
+        self.assertTrue(p.evaluate("dialog.open"))
+        self.inspect(p, ".close")
+        expect(p.locator(".ek")).to_contain_text("x-dialog")
+        p.evaluate("dialog.close()")
+        expect(p.locator("body > #uispec-host")).to_have_count(1)
+        self.save(p)
+
     def test_the_panel_works_when_the_page_blocks_everything_outside_its_dialog(self):
         p = self.open()
         p.evaluate("""() => {

@@ -132,8 +132,8 @@ Several routes can share a page, and one route can contain several views.
   panel, the page keeps acting as if it had the focus. A field that validates when you leave it does so
   when you move to another one.
 - **Modal dialogs.** The browser blocks everything outside a native `<dialog>` opened with
-  `showModal()`, so the inspector moves inside until it closes. It cannot enter a dialog that a web
-  component keeps in its shadow tree. Open that one with `show()` from the browser console.
+  `showModal()`, so the inspector moves inside until it closes. This includes the dialogs of web
+  components, where it can take a second. It cannot enter a closed shadow tree.
 - **Single-page applications.** The panel follows route changes without a reload. Unsaved edits stay
   with their original page. Selection pauses until you return to that route, save your
   edits or confirm that you want to discard them.

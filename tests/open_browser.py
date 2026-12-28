@@ -60,6 +60,37 @@ class Browser(unittest.TestCase):
         expect(self.page.locator("[data-act=inspect]")).to_be_enabled()
         expect(self.page.locator(".stt")).to_contain_text("ui-spec/dashboard.yaml")
 
+    def open_component_dialog(self):
+        self.page.evaluate("""() => {
+            const root = document.body.appendChild(document.createElement('x-welcome')).attachShadow({mode: 'open'});
+            root.append(document.createElement('dialog'));
+            root.firstChild.showModal();
+        }""")
+
+    def test_the_panel_of_the_page_stays_the_only_one_inside_a_web_component(self):
+        self.launch("open")
+        self.page.goto(SITE + "/login")
+        self.page.evaluate(ui.OVERLAY.read_text())
+        self.page.evaluate("history.pushState({}, '', '/dashboard')")
+        self.open_component_dialog()
+        expect(self.page.locator("x-welcome #uispec-host")).to_have_count(1)
+        self.page.evaluate("history.pushState({}, '', '/account')")
+        self.page.click(".fab")
+        expect(self.page.locator(".pg")).to_have_text("/account")
+        expect(self.page.locator("#uispec-host")).to_have_count(1)
+
+    def test_a_page_that_starts_with_the_dialog_of_a_web_component(self):
+        self.launch("open")
+        self.page.goto(SITE + "/login")
+        self.open_component_dialog()
+        self.page.evaluate("history.pushState({}, '', '/dashboard')")
+        expect(self.page.locator("x-welcome #uispec-host")).to_have_count(1)
+        self.page.click("[data-act=export]")
+        self.page.evaluate("history.pushState({}, '', '/account')")
+        expect(self.page.locator(".pg")).to_have_text("/account")
+        self.page.evaluate("history.pushState({}, '', '/login')")
+        expect(self.page.locator("#uispec-host")).to_be_hidden()
+
     def test_login_save_reload_and_origin(self):
         self.launch("collapsed")
         page = self.page

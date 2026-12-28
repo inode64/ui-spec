@@ -8,6 +8,8 @@
   and dialogs of Headless UI and React Aria no longer close, and `focus-trap` no longer blocks the panel.
 - Type in the panel while a dialog that holds the focus is open, such as those of Radix and shadcn/ui.
   A menu that closes without the focus also stays open.
+- Keep the panel usable while a modal dialog of a web component is open, such as those of Material Web
+  and Web Awesome.
 - Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
 - Keep selecting when you press **Select element** before the files are read. The next click reached
   the page.
