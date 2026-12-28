@@ -1,19 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Fixed in the inspector
-
-- Keep the clicks, keys and focus of the panel away from pages that listen in the capture phase. The menus
-  and dialogs of Headless UI and React Aria no longer close, and `focus-trap` no longer blocks the panel.
-- Type in the panel while a dialog that holds the focus is open, such as those of Radix and shadcn/ui.
-  A menu that closes without the focus also stays open.
-- Keep the panel usable while a modal dialog of a web component is open, such as those of Material Web
-  and Web Awesome.
-- Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
-- Keep selecting when you press **Select element** before the files are read. The next click reached
-  the page.
-
 ## 1.1.0
 
 - Declare Node.js 22 as the oldest supported version in `package.json`.
@@ -41,11 +27,16 @@
 - Export keys longer than 1,024 characters as YAML that `check` can read.
 - Let `initUISpec()` try again after a failed download.
 - Select disabled controls with a click or a tap.
-- Keep clicks, keys, focus and pasted text of the panel away from the page. They no longer close
-  its menus and dialogs, and a dialog that holds the focus lets you type in the panel.
-- Leave the focus in the page when you click a button of the panel, so that a menu that closes without
-  the focus stays open while you select one of its elements.
-- Keep the panel usable while a modal dialog of the page is open, to annotate its contents.
+- Keep clicks, keys, focus and pasted text of the panel away from the page, even if it listens in the
+  capture phase. They no longer close its menus and dialogs, such as those of Headless UI and React Aria,
+  and `focus-trap` no longer blocks the panel.
+- Type in the panel while a dialog that holds the focus is open, such as those of Radix and shadcn/ui.
+  A menu that closes without the focus also stays open.
+- Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
+- Keep the panel usable while a modal dialog of the page is open, to annotate its contents. This includes
+  the dialogs of web components, such as those of Material Web and Web Awesome.
+- Keep selecting when you press **Select element** before the files are read. The next click reached
+  the page.
 - Stop a middle click from opening a link while you select an element.
 - Return to the page when a router such as Turbo replaces its body.
 - Leave the inspector out of the printed page.
