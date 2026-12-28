@@ -892,7 +892,15 @@ textarea{min-height:64px;resize:vertical}
   }
   const root = host.attachShadow({ mode: 'open' });
   root.adoptedStyleSheets = [styleSheet(CSS_TEXT)];
-  root.innerHTML = `<div class="w">
+  // Where a page requires Trusted Types, only the HTML of a policy is accepted. esc() has cleaned the values in it.
+  let trusted = /** @type {(html: string) => string} */ (html => html);
+  try {
+    const policy = window.trustedTypes?.createPolicy('ui-spec', { createHTML: html => html });
+    if (policy) trusted = html => policy.createHTML(html);
+  } catch {
+    // The page restricts the names of the policies, which does not mean that it requires one.
+  }
+  root.innerHTML = trusted(`<div class="w">
   <div class="marks"></div>
   <div class="hl" hidden><span class="hl-tag"></span></div>
   <div class="banner" hidden><span class="bt"></span>
@@ -921,7 +929,7 @@ textarea{min-height:64px;resize:vertical}
     <textarea class="mt" spellcheck="false"></textarea>
     <div class="acts mact"></div>
   </div></div>
-</div>`;
+</div>`);
   const $ = s => root.querySelector(s);
   const esc = s =>
     String(s == null ? '' : s).replace(
@@ -1071,7 +1079,7 @@ textarea{min-height:64px;resize:vertical}
     const focused = /** @type {HTMLTextAreaElement | null} */ (body.querySelector(':focus'));
     const { selectionStart, selectionEnd, scrollTop } = focused ?? {};
     const expanded = body.querySelector('details[open]');
-    body.innerHTML = html;
+    body.innerHTML = trusted(html);
     if (expanded) body.querySelector('details')?.toggleAttribute('open', true);
     if (!focused) return;
     const data = Object.entries(/** @type {Record<string, string>} */ (focused.dataset));
@@ -1140,7 +1148,8 @@ textarea{min-height:64px;resize:vertical}
     $('[data-act=save]').disabled = !edited || saving || loading || !!readError;
     const badge = $('.fab-n .u');
     if (!edited) badge?.remove();
-    else if (!badge) $('.fab-n').insertAdjacentHTML('beforeend', '<i class="u" title="Unsaved changes">unsaved</i>');
+    else if (!badge)
+      $('.fab-n').insertAdjacentHTML('beforeend', trusted('<i class="u" title="Unsaved changes">unsaved</i>'));
   }
 
   function refreshIndicators(edited = dirty()) {
@@ -1152,7 +1161,7 @@ textarea{min-height:64px;resize:vertical}
       });
     }
     refreshRecovery();
-    $('.fab-n').innerHTML = pending ? `<i title="Pending tasks">${pending}</i>` : '';
+    $('.fab-n').innerHTML = trusted(pending ? `<i title="Pending tasks">${pending}</i>` : '');
     refreshSaveState(edited);
   }
 
@@ -1359,7 +1368,7 @@ textarea{min-height:64px;resize:vertical}
       let box = unused.get(k);
       if (!box) {
         box = document.createElement('div');
-        box.innerHTML = '<button type="button" data-act="open"></button>';
+        box.innerHTML = trusted('<button type="button" data-act="open"></button>');
         box.firstChild.value = k;
         marks.append(box);
       }
@@ -1444,8 +1453,9 @@ textarea{min-height:64px;resize:vertical}
     clearHover();
     document.documentElement.classList.toggle(MODE_CLASS, !!m);
     banner.hidden = !m;
-    $('.bt').innerHTML =
-      m !== 'pick' ? 'Select an element<span class="keys"> · ↑ parent · Enter selects</span>' : 'Pick a reference';
+    $('.bt').innerHTML = trusted(
+      m !== 'pick' ? 'Select an element<span class="keys"> · ↑ parent · Enter selects</span>' : 'Pick a reference'
+    );
   }
   function insertReference(el) {
     const target = pickTarget;
@@ -1607,14 +1617,15 @@ textarea{min-height:64px;resize:vertical}
   ];
   function showModal(tab, initial = '') {
     $('.modal').hidden = false;
-    $('.mtabs').innerHTML = tabButtons('mtab', MODAL_TABS, tab);
+    $('.mtabs').innerHTML = trusted(tabButtons('mtab', MODAL_TABS, tab));
     const ta = $('.mt');
     ta.readOnly = tab !== 'import';
     if (tab === 'import') {
       ta.value = initial;
       ta.placeholder = 'Paste the JSON of a spec. To change the YAML, edit the file and reload it from the repository.';
-      $('.mact').innerHTML =
-        '<button class="pri" data-act="imp-replace">Replace the spec</button><button data-act="imp-merge">Merge</button><span class="mst"></span>';
+      $('.mact').innerHTML = trusted(
+        '<button class="pri" data-act="imp-replace">Replace the spec</button><button data-act="imp-merge">Merge</button><span class="mst"></span>'
+      );
       return;
     }
     ta.placeholder = '';
@@ -1625,7 +1636,9 @@ textarea{min-height:64px;resize:vertical}
       tab === 'prompt'
         ? ''
         : `<button data-act="mdl" data-name="${name}">Download ${tab === 'yaml' ? name : 'JSON'}</button>`;
-    $('.mact').innerHTML = `<button class="pri" data-act="mcopy">Copy</button>${button}<span class="mst"></span>`;
+    $('.mact').innerHTML = trusted(
+      `<button class="pri" data-act="mcopy">Copy</button>${button}<span class="mst"></span>`
+    );
     if (tab === 'yaml') mst(`Repository path: ${active.file}`);
   }
   const mst = m => {

@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_MS = 4000
@@ -822,6 +822,24 @@ class Overlay(unittest.TestCase):
         expect(p.locator("[data-f=description]")).to_have_value("Send a receipt")
         self.save(p)
         expect(p.locator("#uispec-host")).to_have_count(1)
+
+    def test_the_panel_works_where_the_page_requires_trusted_types(self):
+        page = self.site / "with-script.html"
+        policy = "require-trusted-types-for 'script'; trusted-types ui-spec"
+        meta = f'<head><meta http-equiv="Content-Security-Policy" content="{policy}">'
+        page.write_text(page.read_text().replace("<head>", meta))
+        p = self.open()
+        # The page itself cannot write HTML.
+        with self.assertRaisesRegex(Error, "TrustedHTML"):
+            p.evaluate("document.body.innerHTML = '<p>'")
+        self.inspect(p, "#pay")
+        p.fill("[data-f=description]", "Send <b>a receipt</b>")
+        self.save(p)
+        for tab in ("rules", "devices", "chat"):
+            p.click(f"[data-act=tab][data-t={tab}]")
+        p.click("[data-act=export]")
+        p.click("[data-act=mtab][data-t=import]")
+        expect(p.locator("[data-act=imp-merge]")).to_be_visible()
 
     def test_the_panel_keeps_its_styles_under_the_documented_policy(self):
         page = self.site / "with-script.html"

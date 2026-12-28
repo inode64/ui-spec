@@ -16,6 +16,7 @@
   The next keys no longer reach the page, nor after pressing a button of the panel with the keyboard.
 - Keep **Pending changes** open while you verify its fields.
 - Show the panel with its styles when the content security policy of the page only allows its script.
+- Work on pages that require Trusted Types.
 - Annotate the host of an open shadow tree when you select something inside it, instead of saving
   a selector that finds nothing or another element.
 - Save working selectors for SVG elements such as `foreignObject` and for names such as `o:p`.
