@@ -103,8 +103,9 @@ a file.
 
 The server and `clean` use a short-lived lock next to each file, such as `checkout.yaml.lock`.
 They check the revision again while holding the lock and replace the file atomically.
-An external editor can still write between the final check and the replacement. If a process
-crashes while holding a lock, confirm that no writer is running before removing the stale lock.
+An external editor can still write between the final check and the replacement. Ctrl+C and the other
+stop signals wait for the write in progress. If a process crashes or is killed while holding a lock,
+confirm that no writer is running before removing the stale lock.
 
 | HTTP status | Cause |
 | --- | --- |

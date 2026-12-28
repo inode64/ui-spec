@@ -46,6 +46,8 @@
 - Write UTF-8 when an assistant runs `ui-spec.py` directly under another encoding.
 - Finish `clean` when the reader of its output stops early, as in `ui-spec clean | head`, and end
   the other commands without a traceback.
+- Finish the save in progress when a signal stops `serve` or `open`, and the whole batch when it reaches
+  `clean`. The lock files they left behind refused every later save of the same page.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 
 ## 1.0.0

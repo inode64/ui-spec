@@ -553,6 +553,16 @@ class Server(http.server.ThreadingHTTPServer):
     browser_ready: threading.Event
     base: str
 
+    def __init__(self, port: int) -> None:
+        self.saving = threading.Lock()
+        super().__init__((HOST, port), Handler)
+
+    def server_close(self) -> None:
+        super().server_close()
+        # The threads of the requests end with the process. Let the current save finish and answer, or the lock file
+        # it leaves would refuse every later one. This lock is never released, so a save that still waits is dropped.
+        self.saving.acquire()
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "ui-spec"
@@ -665,9 +675,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(HTTPStatus.BAD_REQUEST, str(err))
         if len(data) > BODY_LIMIT:
             return self.fail(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, too_large("the resulting YAML"))
-        with staged_write(path, data) as temporary:
-            write_atomic(path, page, temporary, expected)
-        return self.reply_document(display, spec, revision_of(data))
+        with self.server.saving:
+            with staged_write(path, data) as temporary:
+                write_atomic(path, page, temporary, expected)
+            return self.reply_document(display, spec, revision_of(data))
 
     def reply_document(self, display: str, spec: Spec | None, revision: str) -> None:
         return self.reply(HTTPStatus.OK, {"spec": spec, "file": display, "revision": revision})
@@ -699,7 +710,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def make_server(spec_dir: str | Path, port: int = DEFAULT_PORT, origins: Iterable[str] = ()) -> Server:
-    server = Server((HOST, port), Handler)
+    server = Server(port)
     server.display_dir = Path(spec_dir)
     server.spec_dir = server.display_dir.resolve()
     server.origins = frozenset(origins)
@@ -710,10 +721,17 @@ def make_server(spec_dir: str | Path, port: int = DEFAULT_PORT, origins: Iterabl
 
 def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     # A terminal interrupts the whole process group, and the launcher then forwards the signal once more. Only
-    # the first one may stop the server: a repeat would otherwise strike at any point of the shutdown.
+    # the first one may stop the command: a repeat would otherwise strike at any point of the shutdown.
     for repeated in STOP_SIGNALS:
         signal.signal(repeated, signal.SIG_IGN)
     raise KeyboardInterrupt
+
+
+def catch_stop_signals() -> None:
+    for stop in STOP_SIGNALS:
+        # nohup ignores SIGHUP beforehand so that the command outlives the terminal.
+        if stop.name != "SIGHUP" or signal.getsignal(stop) != signal.SIG_IGN:
+            signal.signal(stop, _interrupt)
 
 
 def serve(args: argparse.Namespace) -> int:
@@ -728,7 +746,7 @@ def serve(args: argparse.Namespace) -> int:
         return 1
     print(f"UI Spec: {server.base}/ → {server.spec_dir}", flush=True)
     print(f"Development tag: {script_tag(server.base)}", flush=True)
-    signal.signal(signal.SIGINT, _interrupt)
+    catch_stop_signals()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -880,10 +898,7 @@ def open_browser(args: argparse.Namespace) -> int:
     try:
         url, pattern, settings = browser_settings(args)
         executable = browser_executable(args.browser)
-        for stop in STOP_SIGNALS:
-            # nohup ignores SIGHUP beforehand so that the browser outlives the terminal.
-            if stop.name != "SIGHUP" or signal.getsignal(stop) != signal.SIG_IGN:
-                signal.signal(stop, _interrupt)
+        catch_stop_signals()
         with browser_session(args.dir, pattern, settings) as (folder, server):
             print(f"UI Spec: {settings['site']} → {server.spec_dir}", flush=True)
             return launch_browser(
@@ -1303,6 +1318,9 @@ def clean(args: argparse.Namespace) -> int:
         with ExitStack() as stack:
             staged: dict[Path, Path] = {}
             if not args.dry_run:
+                # A signal would leave lock files behind or stop the batch halfway.
+                for stop in STOP_SIGNALS:
+                    stack.callback(signal.signal, stop, signal.signal(stop, signal.SIG_IGN))
                 # A busy or stale file at the end of the batch must be detected before the first replacement.
                 for path, (_, _, data, _) in plans.items():
                     staged[path] = stack.enter_context(staged_write(path, data))

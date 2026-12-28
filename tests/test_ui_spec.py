@@ -18,6 +18,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -250,6 +251,29 @@ class Server(unittest.TestCase):
         data = response.read()
         payload = json.loads(data) if data and response.getheader("Content-Type", "").startswith(JSON_TYPE) else data
         return response, payload
+
+    def test_closing_waits_for_the_save_in_progress(self):
+        write, writing = uispec.write_atomic, threading.Event()
+
+        def slow_write(*args):
+            writing.set()
+            # Enough for a server that does not wait to be closed by then.
+            time.sleep(0.2)
+            write(*args)
+
+        replies = []
+        client = threading.Thread(target=lambda: replies.append(self.request("POST", CART, sample())[0].status))
+        with mock.patch.object(uispec, "write_atomic", side_effect=slow_write):
+            with uispec.make_server(self.dir, port=0) as server:
+                self.port = server.server_address[1]
+                threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+                client.start()
+                self.assertTrue(writing.wait(timeout=5))
+                server.shutdown()
+            # The process ends here, and a lock left behind would refuse every later save.
+            self.assertEqual([path.name for path in self.dir.iterdir()], ["cart.yaml"])
+        client.join(timeout=5)
+        self.assertEqual(replies, [200])
 
     def raw_request(self, line):
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client, client.makefile("rb") as reply:
@@ -1029,6 +1053,24 @@ class Clean(unittest.TestCase):
         self.assertTrue(self.path.is_symlink())
         self.assertEqual(target.read_bytes(), original)
 
+    def test_a_stop_signal_waits_for_the_whole_batch(self):
+        restore_signals(self)
+        write = uispec.write_atomic
+        for stop in uispec.STOP_SIGNALS:
+
+            def interrupted_write(*args, stop=stop):
+                signal.raise_signal(stop)
+                write(*args)
+
+            with self.subTest(stop.name), mock.patch.object(uispec, "write_atomic", side_effect=interrupted_write):
+                signal.signal(stop, signal.default_int_handler)
+                (self.folder / "shop.yaml").write_text(encode(sample("/shop")))
+                self.path.write_text(encode(self.data))
+                self.command("clean", "--all")
+                self.assertEqual(self.command("check", "--pending"), "")
+                self.assertCountEqual([path.name for path in self.folder.iterdir()], ["cart.yaml", "shop.yaml"])
+                self.assertIs(signal.getsignal(stop), signal.default_int_handler)
+
     def test_a_reader_that_leaves_early_does_not_stop_the_command(self):
         (self.folder / "shop.yaml").write_text(encode(sample("/shop")))
         for command, *options in (["check", "--pending"], ["clean", "--all"]):
@@ -1290,16 +1332,21 @@ class Serve(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"cannot listen on {uispec.HOST}:70000", errors)
 
-    def test_an_interrupt_ignores_the_copy_forwarded_by_the_launcher(self):
+    def test_each_stop_signal_ignores_the_copy_forwarded_by_the_launcher(self):
         restore_signals(self)
+        for stop in uispec.STOP_SIGNALS:
 
-        def interrupt():
-            signal.raise_signal(signal.SIGINT)
+            def interrupt(stop=stop):
+                signal.raise_signal(stop)
+                self.fail("the server goes on")
 
-        with mock.patch.object(http.server.ThreadingHTTPServer, "serve_forever", side_effect=interrupt):
-            code, errors = self.serve("--port", "0")
-        interrupt()
-        self.assertEqual((code, errors), (0, ""))
+            with (
+                self.subTest(stop.name),
+                mock.patch.object(http.server.ThreadingHTTPServer, "serve_forever", side_effect=interrupt),
+            ):
+                signal.signal(stop, signal.SIG_DFL)
+                self.assertEqual(self.serve("--port", "0"), (0, ""))
+                signal.raise_signal(stop)
 
 
 if __name__ == "__main__":
