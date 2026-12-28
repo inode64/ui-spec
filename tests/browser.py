@@ -99,11 +99,13 @@ class Overlay(unittest.TestCase):
     def hold_request(self, page, action):
         """Return the page request of a panel action before it reaches the server."""
         held = []
-        page.expose_function("requestHeld", lambda: bool(held))
         page.route(PAGE_REQUESTS, held.append, times=1)
         page.click(f"[data-act={action}]")
-        page.wait_for_function("() => window.requestHeld()")
-        return held.pop()
+        for _ in range(400):
+            if held:
+                return held.pop()
+            page.wait_for_timeout(10)
+        return self.fail(f"no request after {action}")
 
     def capture_clipboard(self, page):
         page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
