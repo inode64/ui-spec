@@ -39,6 +39,8 @@
 - Accept browser requests when `serve` uses port 80, and `--origin` values such as `https://shop.example:`.
 - Leave absolute directories out of system errors in HTTP replies and reports.
 - Report invalid characters in `--page` and invalid YAML escapes as errors without a traceback.
+- Quote texts with the separators U+2028 and U+2029, so that YAML 1.2 readers no longer add spaces to
+  them or reject the file.
 - Write UTF-8 when an assistant runs `ui-spec.py` directly under another encoding.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 

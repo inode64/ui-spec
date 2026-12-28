@@ -356,8 +356,9 @@ class SpecDumper(yaml.SafeDumper):
         return super().increase_indent(flow, False)
 
     def represent_str(self, data: str) -> yaml.ScalarNode:
-        # Outside double quotes PyYAML writes U+0085 as a line break, which reads back as a space.
-        style = '"' if "\x85" in data else None
+        # Outside double quotes PyYAML writes these as line breaks. U+0085 reads back as a space, and YAML 1.2
+        # readers keep the indentation after the other two or reject the file.
+        style = '"' if re.search("[\x85\u2028\u2029]", data) else None
         return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
 
 

@@ -108,10 +108,14 @@ class Format(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
 
     def test_round_trip_keeps_line_breaks_and_control_characters(self):
-        texts = ["tab\tinside", "next\x85line", "separator\u2028line", "delete\x7f", "\ufeffmark", "two\nlines\n"]
+        texts = ["tab\tinside", "next\x85line", "separator\u2028line", "two\n\u2029lines", "delete\x7f", "\ufeffmark"]
+        texts.append("two\nlines\n")
         data = sample(chat=texts)
         data["elements"]["next\x85key"] = {"selector": "#a"}
-        self.assertEqual(uispec.parse_yaml(encode(data)), uispec.normalize(data))
+        text = encode(data)
+        self.assertEqual(uispec.parse_yaml(text), uispec.normalize(data))
+        # Only YAML 1.1 readers such as PyYAML take these for line breaks.
+        self.assertNotRegex(text, "[\x85\u2028\u2029]")
 
     def test_keys_sort_naturally_even_when_a_digit_is_not_a_number(self):
         data = sample()
