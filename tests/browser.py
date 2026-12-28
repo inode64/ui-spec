@@ -795,6 +795,20 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
 
+    def test_a_read_that_ends_while_selecting_does_not_let_the_click_through(self):
+        p = self.open()
+        p.evaluate("""() => {
+            UISpec.close();
+            document.querySelector('#pay').addEventListener('click', () => { window.paid = true; });
+        }""")
+        held = self.hold_request(p, "toggle")
+        p.click("[data-act=inspect]")
+        held.continue_()
+        p.evaluate("UISpec.ready")
+        p.click("#pay")
+        expect(p.locator(".es")).to_have_text("#pay")
+        self.assertIsNone(p.evaluate("window.paid"))
+
     def test_a_menu_that_closes_without_the_focus_can_be_annotated(self):
         p = self.open()
         p.evaluate("""() => {
@@ -807,6 +821,8 @@ class Overlay(unittest.TestCase):
         }""")
         p.focus("#refund")
         p.click(".fab")
+        # Reading the files again closes the export window.
+        p.evaluate("UISpec.ready")
         p.click("[data-act=export]")
         p.click("[data-act=mclose]")
         self.inspect(p, "#refund")

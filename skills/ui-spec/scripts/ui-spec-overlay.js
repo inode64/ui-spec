@@ -592,6 +592,7 @@
   let render = () => {};
   /** @type {(open: boolean) => void} */
   let openPanel = () => {};
+  /** @type {(keepSelecting?: boolean) => void} */
   let resetView = () => {};
 
   async function call(key, revision, body) {
@@ -690,7 +691,8 @@
         }
         [projectDoc, pageDoc] = documents(shared, local);
         active = documentFor(active.key);
-        resetView();
+        // After Select element, the next click must not reach the page because this read ended in between.
+        resetView(true);
         setStatus(active.revision === MISSING ? `${active.file} does not exist yet` : `Loaded from ${active.file}`);
       })
       .catch(e => {
@@ -1980,7 +1982,7 @@ textarea{min-height:64px;resize:vertical}
   });
   const KEY_EVENTS = ['keyup', 'keypress', 'copy', 'cut', 'paste'];
   for (const t of [...POINTER_EVENTS, 'wheel', 'focus', 'blur', ...KEY_EVENTS]) onPanel(t);
-  resetView = () => {
+  resetView = keepSelecting => {
     sel = null;
     view = 'list';
     warnedFor = '';
@@ -1988,7 +1990,7 @@ textarea{min-height:64px;resize:vertical}
     lastBox = null;
     pickTarget = null;
     $('.modal').hidden = true;
-    setMode(null);
+    if (!keepSelecting || mode !== 'inspect') setMode(null);
   };
   addEventListener('beforeunload', e => {
     if (dirty()) {

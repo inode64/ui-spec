@@ -9,6 +9,8 @@
 - Type in the panel while a dialog that holds the focus is open, such as those of Radix and shadcn/ui.
   A menu that closes without the focus also stays open.
 - Scroll the panel with the mouse wheel while a dialog of the page blocks the scroll outside it.
+- Keep selecting when you press **Select element** before the files are read. The next click reached
+  the page.
 
 ## 1.1.0
 
