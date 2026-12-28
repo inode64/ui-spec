@@ -22,15 +22,19 @@ def pack(destination: Path) -> Path:
         if entry.startswith(f"{SKILL.as_posix()}/"):
             for path in ROOT.glob(entry):
                 files[path.relative_to(ROOT)] = path
+    manifests: dict[Path, str] = {}
+    for folder in (".claude-plugin", ".codex-plugin"):
+        manifest = Path(folder) / "plugin.json"
+        data = json.loads((PLUGIN / manifest).read_text(encoding="utf-8"))
+        if data["version"] != version:
+            raise ValueError(f"{manifest} must match package version {version}")
+        # Git installations start inside skills/. Uploads expect skills/ inside the archive.
+        data["skills"] = "./skills/"
+        manifests[manifest] = json.dumps(data, indent=2) + "\n"
+    # Opening the archive empties the previous one, so every check comes before.
     with ZipFile(archive, "w") as bundle:
-        for folder in (".claude-plugin", ".codex-plugin"):
-            manifest = Path(folder) / "plugin.json"
-            data = json.loads((PLUGIN / manifest).read_text(encoding="utf-8"))
-            if data["version"] != version:
-                raise ValueError(f"{manifest} must match package version {version}")
-            # Git installations start inside skills/. Uploads expect skills/ inside the archive.
-            data["skills"] = "./skills/"
-            bundle.writestr(ZipInfo(manifest.as_posix()), json.dumps(data, indent=2) + "\n", ZIP_DEFLATED)
+        for manifest, text in manifests.items():
+            bundle.writestr(ZipInfo(manifest.as_posix()), text, ZIP_DEFLATED)
         for name, path in sorted(files.items()):
             bundle.writestr(ZipInfo(name.as_posix()), path.read_bytes(), ZIP_DEFLATED)
     return archive

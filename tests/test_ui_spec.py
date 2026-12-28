@@ -9,8 +9,13 @@ import http.server
 import importlib.util
 import io
 import json
+import os
+import runpy
+import shutil
 import signal
+import socket
 import stat
+import sys
 import tempfile
 import threading
 import unittest
@@ -48,6 +53,11 @@ def sample(page="/cart", **element):
         "breakpoints": {"tablet": 768, "desktop": 1024},
         "elements": {"cart-title": item},
     }
+
+
+def restore_signals(case):
+    for stop in uispec.STOP_SIGNALS:
+        case.addCleanup(signal.signal, stop, signal.getsignal(stop))
 
 
 class Format(unittest.TestCase):
@@ -192,6 +202,8 @@ class Format(unittest.TestCase):
             "key that is not valid text": valid.replace("cart-title:", '"\\uD83D":'),
             "empty": "# nothing\n",
             "invalid YAML": "version: [1\n",
+            # Python 3.10 to 3.12 report this escape as an overflow and later versions as a wrong value.
+            "invalid YAML: (Python int|chr)": valid.replace("label: Cart title", 'label: "\\UFFFFFFFF"'),
         }
         for message, text in cases.items():
             with self.subTest(message=message), self.assertRaisesRegex(uispec.SpecError, message):
@@ -224,7 +236,7 @@ class Server(unittest.TestCase):
                 raise
         response = connection.getresponse()
         data = response.read()
-        payload = json.loads(data) if response.getheader("Content-Type", "").startswith(JSON_TYPE) else data
+        payload = json.loads(data) if data and response.getheader("Content-Type", "").startswith(JSON_TYPE) else data
         return response, payload
 
     def test_saves_and_reads_the_page_file(self):
@@ -334,6 +346,29 @@ class Server(unittest.TestCase):
             self.assertEqual(self.request("POST", CART, sample())[0].status, 422)
             self.assertEqual(path.read_bytes(), data)
 
+    def test_a_save_refuses_a_symbolic_link_instead_of_leaving_its_target_behind(self):
+        target = self.dir.parent / "shared.yaml"
+        target.write_text(encode(sample()))
+        self.dir.mkdir()
+        path = self.dir / "cart.yaml"
+        path.symlink_to(target)
+        _, saved = self.request("GET", CART)
+        response, payload = self.request("POST", revised(CART, saved), sample(label="New"))
+        self.assertEqual(response.status, 422, payload)
+        self.assertIn("symbolic link", payload["error"])
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(target.read_text(), encode(sample()))
+        self.assertEqual(list(self.dir.iterdir()), [path])
+
+    def test_system_errors_keep_the_directory_private(self):
+        (self.dir / "cart.yaml").mkdir(parents=True)
+        for method, body in (("GET", None), ("POST", sample())):
+            with self.subTest(method):
+                response, payload = self.request(method, CART, body)
+                self.assertEqual(response.status, 500, payload)
+                self.assertRegex(payload["error"], r"^ui-spec/cart\.yaml: \w")
+                self.assertNotIn(str(self.dir.parent), payload["error"])
+
     def test_serves_the_overlay_and_the_index(self):
         response, body = self.request("GET", "/ui-spec-overlay.js", headers={"Origin": None})
         self.assertEqual(response.status, 200)
@@ -349,11 +384,15 @@ class Server(unittest.TestCase):
             ("/ui-spec-overlay.js", "GET, OPTIONS"),
             (CART, "GET, POST, OPTIONS"),
         ):
-            for method in ("PUT", "DELETE", "PATCH"):
+            for method in ("HEAD", "PUT", "DELETE", "PATCH"):
                 with self.subTest(method=method, path=path):
                     response, _ = self.request(method, path)
                     self.assertEqual(response.status, 405)
                     self.assertEqual(response.getheader("Allow"), allow)
+        # http.client would hide a body sent after the headers of a HEAD response.
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client, client.makefile("rb") as reply:
+            client.sendall(f"HEAD / HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+            self.assertTrue(reply.read().endswith(b"\r\n\r\n"))
 
     def test_explicit_default_ports_match_browser_origins_without_permitting_other_ports(self):
         for configured, reported, other in (
@@ -361,6 +400,8 @@ class Server(unittest.TestCase):
             ("http://shop.example:80", "http://shop.example", "http://shop.example:8080"),
             ("https://shop.example:8443", "https://shop.example:8443", "https://shop.example"),
             ("https://[2001:db8::1]:443", "https://[2001:db8::1]", "https://[2001:db8::1]:444"),
+            ("https://shop.example:", "https://shop.example", "https://shop.example:8443"),
+            ("https://shop.example:08443", "https://shop.example:8443", "https://shop.example"),
         ):
             with self.subTest(configured=configured):
                 self.server.origins = frozenset([uispec.normalize_origin(configured)])
@@ -371,6 +412,22 @@ class Server(unittest.TestCase):
                 denied, _ = self.request("GET", CART, headers={"Origin": other})
                 self.assertEqual(denied.status, 403)
                 self.assertIsNone(denied.getheader("Access-Control-Allow-Origin"))
+
+    def test_host_may_omit_only_the_default_port(self):
+        for port, host, status in (
+            (80, "127.0.0.1", 200),
+            (80, "localhost", 200),
+            (80, "localhost:80", 200),
+            (80, "localhost:8080", 403),
+            (80, "evil.example", 403),
+            (8080, "127.0.0.1", 403),
+            (8080, "127.0.0.1:80", 403),
+        ):
+            with (
+                self.subTest(port=port, host=host),
+                mock.patch.object(self.server, "server_address", (uispec.HOST, port)),
+            ):
+                self.assertEqual(self.request("GET", CART, headers={"Host": host})[0].status, status)
 
     def test_preflight_for_an_allowed_origin(self):
         response, _ = self.request(
@@ -457,6 +514,36 @@ class Check(unittest.TestCase):
                         else:
                             self.assertIn(path.as_posix(), out.getvalue())
                             self.assertNotIn(" /cart.yaml", out.getvalue())
+
+    def test_system_errors_name_the_file_without_its_absolute_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "ui-spec"
+            (folder / "cart.yaml").mkdir(parents=True)
+            for command in (["check"], ["check", "--json"], ["prompt", "--page", "/cart"], ["clean"]):
+                with (
+                    self.subTest(command=command),
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                    contextlib.redirect_stderr(out),
+                ):
+                    self.assertEqual(uispec.main([*command, "--dir", str(folder)]), 1)
+                    self.assertIn("ui-spec/cart.yaml", out.getvalue())
+                    self.assertNotIn(tmp, out.getvalue())
+
+    def test_a_direct_call_writes_utf_8_whatever_the_terminal_uses(self):
+        output = io.BytesIO()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            contextlib.redirect_stdout(io.TextIOWrapper(output, encoding="latin-1")) as terminal,
+            contextlib.redirect_stderr(io.TextIOWrapper(io.BytesIO(), encoding="latin-1")),
+            mock.patch.object(sys, "argv", [str(SCRIPT), "check", "--pending", "--dir", folder]),
+            self.assertRaises(SystemExit) as result,
+        ):
+            data = sample(description="Año", before={"description": "Old"})
+            (Path(folder) / "cart.yaml").write_text(encode(data), encoding="utf-8")
+            runpy.run_path(str(SCRIPT), run_name="__main__")
+        self.assertEqual(result.exception.code, 0)
+        terminal.flush()
+        self.assertIn('description "Old" → "Año"', output.getvalue().decode())
 
     def run_check(self, files, *options):
         with tempfile.TemporaryDirectory() as temporary:
@@ -716,6 +803,18 @@ class Prompt(unittest.TestCase):
         self.assertIn("invalid YAML", self.render("/cart", 1))
         self.assertEqual(self.render("@global").count("- [ ] Show the count"), 1)
 
+    def test_a_page_outside_unicode_is_a_usage_error(self):
+        # Python keeps the bytes of an argument that is not UTF-8 as half surrogate pairs.
+        for command in ("prompt", "clean"):
+            with (
+                self.subTest(command=command),
+                contextlib.redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as result,
+            ):
+                uispec.main([command, "--page", "/caf\udce9"])
+            self.assertEqual(result.exception.code, 2)
+            self.assertIn("page must be", errors.getvalue())
+
     def test_compact_only_shortens_the_instructions(self):
         self.shared.write_text(encode(sample("@global", chat=[], rules=["Keep the title"])))
         self.cart.write_text(encode(sample(chat=["Count\n- [ ] example"], before={"description": "Title"})))
@@ -908,6 +1007,17 @@ class Clean(unittest.TestCase):
         self.assertEqual(last.read_text(), updated)
         self.assertCountEqual(self.folder.iterdir(), [self.path, last])
 
+    def test_a_symbolic_link_stops_the_preview_and_the_cleanup(self):
+        target = self.folder / "shared.txt"
+        self.path.rename(target)
+        self.path.symlink_to(target)
+        original = target.read_bytes()
+        for options in (["--dry-run"], []):
+            with self.subTest(options=options):
+                self.assertIn("symbolic link", self.command("clean", *options, status=1))
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(target.read_bytes(), original)
+
     def test_invalid_selection_or_file_cannot_clear_work(self):
         original = self.path.read_bytes()
         for options in (
@@ -972,7 +1082,7 @@ class OpenBrowser(unittest.TestCase):
     def test_config_selection_and_browser_arguments(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
             Path("ui-spec.config.yaml").write_text(
-                "version: 1\nbrowser:\n  url: https://shop.example/app\n  exclude: [/private/]\n"
+                "version: 1\nbrowser:\n  url: https://shop.example/app\n  exclude: [/private/, /%C3%A1rea]\n"
                 "  panel: open\ndevelopment:\n  url: http://localhost:9000/\n"
             )
             for flags, expected in [
@@ -985,17 +1095,79 @@ class OpenBrowser(unittest.TestCase):
                 args = parser.parse_args(["open", "--exclude", "/auth", *flags])
                 url, _, settings = uispec.browser_settings(args)
                 self.assertEqual(url, expected)
-                self.assertEqual(settings["exclude"], ["/private", "/auth"])
+                self.assertEqual(settings["exclude"], ["/private", "/área", "/auth"])
                 self.assertEqual(settings["panel"], "open")
             Path("ui-spec.config.yaml").write_text("version: 1\nbrowser:\n  executable: ./from-checkout")
             with self.assertRaisesRegex(uispec.SpecError, "unknown field"):
                 uispec.browser_settings(args)
+
+    def test_browser_search_takes_the_newest_build_and_never_looks_inside_the_application(self):
+        def install(build):
+            binary = Path(build, "chrome-linux/chrome")
+            binary.parent.mkdir(parents=True)
+            binary.touch(mode=0o700)
+            return str(binary.resolve())
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(shutil, "which", return_value=None),
+        ):
+            install("cache/chromium-999")
+            newest = install("cache/chromium-1260")
+            with mock.patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH="cache"):
+                self.assertEqual(uispec.browser_executable(None), newest)
+            install("chromium-1")
+            install("ms-playwright/chromium-1")
+            empty = dict.fromkeys(("PLAYWRIGHT_BROWSERS_PATH", "XDG_CACHE_HOME", "LOCALAPPDATA"), "")
+            home = str(Path(tmp, "home"))
+            with (
+                mock.patch.dict(os.environ, {**empty, "HOME": home, "USERPROFILE": home}),
+                self.assertRaisesRegex(uispec.SpecError, "install Chromium"),
+            ):
+                uispec.browser_executable(None)
 
     def test_open_rejects_missing_browser_without_starting_a_server(self):
         with contextlib.redirect_stderr(io.StringIO()) as errors, mock.patch.object(uispec, "make_server") as server:
             self.assertEqual(uispec.main(["open", ALLOWED, "--browser", "missing-ui-spec-browser"]), 1)
         self.assertIn("--browser", errors.getvalue())
         server.assert_not_called()
+
+    def open_until(self, action):
+        """Run open with an action in place of the browser and return the folder of its profile."""
+        folders = []
+
+        def browser(command, _server):
+            profile = next(item for item in command if item.startswith("--user-data-dir="))
+            folders.append(Path(profile.partition("=")[2]).parent)
+            self.assertTrue(folders[0].is_dir())
+            action()
+            return 0
+
+        with (
+            tempfile.TemporaryDirectory() as specs,
+            contextlib.redirect_stdout(io.StringIO()),
+            mock.patch.object(uispec, "launch_browser", side_effect=browser),
+        ):
+            self.assertEqual(uispec.main(["open", ALLOWED, "--browser", sys.executable, "--dir", specs]), 0)
+        return folders[0]
+
+    def test_each_stop_signal_removes_the_profile_once(self):
+        restore_signals(self)
+        for stop in uispec.STOP_SIGNALS:
+            with self.subTest(stop.name):
+                signal.signal(stop, signal.SIG_DFL)
+                self.assertFalse(self.open_until(lambda stop=stop: signal.raise_signal(stop)).exists())
+                # The launcher, a supervisor or the shell can repeat the signal while the browser closes.
+                for repeated in uispec.STOP_SIGNALS:
+                    signal.raise_signal(repeated)
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "the system has no terminal hangup")
+    def test_nohup_keeps_the_browser_after_the_terminal_closes(self):
+        restore_signals(self)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        self.open_until(lambda: signal.raise_signal(signal.SIGHUP))
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
 
     def test_private_server_requires_session_key_and_removes_profile(self):
         settings = {"site": ALLOWED, "panel": "open", "exclude": []}
@@ -1104,7 +1276,7 @@ class Serve(unittest.TestCase):
         self.assertIn(f"cannot listen on {uispec.HOST}:70000", errors)
 
     def test_an_interrupt_ignores_the_copy_forwarded_by_the_launcher(self):
-        self.addCleanup(signal.signal, signal.SIGINT, signal.getsignal(signal.SIGINT))
+        restore_signals(self)
 
         def interrupt():
             signal.raise_signal(signal.SIGINT)

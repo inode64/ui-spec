@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import html
 import http.server
+import io
 import json
 import os
 import re
@@ -24,7 +25,7 @@ from http import HTTPStatus
 from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn, TypedDict, cast
-from urllib.parse import SplitResult, parse_qs, urlsplit
+from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
 
 try:
     import yaml
@@ -50,6 +51,8 @@ MAX_WIDTH = 2**53 - 1
 JS_ARRAY_INDEX_LIMIT = 2**32 - 1
 # Deeply nested input can exhaust the interpreter stack before any limit applies.
 INVALID = (ValueError, RecursionError)
+# Closing the terminal sends SIGHUP, which Windows lacks.
+STOP_SIGNALS = tuple(item for item in signal.Signals if item.name in ("SIGHUP", "SIGINT", "SIGTERM"))
 DEFAULT_PORT = 4790
 DEFAULT_DIR = "ui-spec"
 CONFIG_FILE = "ui-spec.config.yaml"
@@ -156,10 +159,11 @@ def too_large(what: str) -> str:
 
 
 def valid_page(page: str) -> bool:
+    # Half of a surrogate pair cannot be encoded, so rule it out before measuring.
     return page == PROJECT or (
         page.startswith("/")
+        and not any(unicodedata.category(char) in ("Cc", "Cs") for char in page)
         and len(page.encode()) <= PAGE_LIMIT
-        and not any(unicodedata.category(char) == "Cc" for char in page)
     )
 
 
@@ -167,7 +171,8 @@ def from_yaml(text: str) -> Any:
     """Read scalar text directly to avoid YAML 1.1 coercions such as no, on and 10:30."""
     try:
         root = yaml.compose(text, Loader=yaml.SafeLoader)
-    except (yaml.YAMLError, RecursionError) as err:
+    # PyYAML hands the number of an escape to chr, which overflows with some of those beyond Unicode.
+    except (yaml.YAMLError, OverflowError, *INVALID) as err:
         raise SpecError(f"invalid YAML: {err}") from None
     if root is None:
         raise SpecError("the file is empty")
@@ -385,6 +390,12 @@ def positional(selector: str) -> bool:
 # ---------- server ----------
 
 
+def site_origin(scheme: str, host: str, port: int | None) -> str:
+    """Write an origin as browsers do: IPv6 in brackets and no default port."""
+    authority = f"[{host}]" if ":" in host else host
+    return f"{scheme}://{authority}" + ("" if port in (None, DEFAULT_WEB_PORTS[scheme]) else f":{port}")
+
+
 def normalize_origin(value: str) -> str:
     try:
         parts = urlsplit(value)
@@ -393,11 +404,7 @@ def normalize_origin(value: str) -> str:
         raise argparse.ArgumentTypeError("invalid origin or port") from err
     if parts.scheme not in DEFAULT_WEB_PORTS or not parts.hostname or parts.username is not None:
         raise argparse.ArgumentTypeError("expected an origin such as https://shop.example")
-    # Browser Origin headers omit default ports. Keep IPv6 brackets and non-default ports intact.
-    authority = parts.netloc.lower()
-    if port == DEFAULT_WEB_PORTS[parts.scheme]:
-        authority = authority.rsplit(":", 1)[0]
-    return f"{parts.scheme}://{authority}"
+    return site_origin(parts.scheme, parts.hostname, port)
 
 
 def is_loopback(host: str) -> bool:
@@ -454,9 +461,16 @@ a.mark{{display:inline-block;padding:.4rem .8rem;background:#111;color:#fff;bord
 """
 
 
+def refuse_link(path: Path) -> None:
+    # The replacement would leave the target of the link with the old content.
+    if path.is_symlink():
+        raise SpecError("refusing to replace a symbolic link")
+
+
 @contextmanager
 def staged_write(path: Path, data: bytes) -> Iterator[Path]:
     """Keep the replacement on the same filesystem and hold the shared writer lock."""
+    refuse_link(path)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
@@ -495,6 +509,11 @@ class ConflictError(SpecError):
 def display_name(path: Path) -> str:
     # Relative paths are usable from the caller's checkout. Keep private absolute prefixes out of prompts and HTTP.
     return (Path(path.parent.name) / path.name if path.is_absolute() else path).as_posix()
+
+
+def problem(err: Exception) -> str:
+    # The text of a system error repeats the absolute path that display_name leaves out.
+    return (isinstance(err, OSError) and err.strerror) or str(err)
 
 
 def revision_of(data: bytes) -> str:
@@ -540,9 +559,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     cors = None
 
     def route(self) -> None:
-        port = self.server.server_address[1]
-        # A DNS rebinding request still carries the external site name in Host.
-        if (self.headers.get("Host") or "").lower() not in (f"{HOST}:{port}", f"{LOCALHOST}:{port}"):
+        # A DNS rebinding request still carries the external site name in Host. Browsers omit the default port.
+        name, _, port = (self.headers.get("Host") or "").lower().partition(":")
+        port = port or str(DEFAULT_WEB_PORTS["http"])
+        if name not in (HOST, LOCALHOST) or port != str(self.server.server_address[1]):
             return self.fail(HTTPStatus.FORBIDDEN, f"use {self.server.base}")
         if self.server.browser_key:
             return self.browser_request(self.server.browser_key)
@@ -587,7 +607,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(HTTPStatus.OK, "text/html" + UTF8, body)
         return self.send(HTTPStatus.OK, "text/javascript" + UTF8, OVERLAY.read_bytes())
 
-    do_GET = do_POST = do_OPTIONS = do_PUT = do_DELETE = do_PATCH = route
+    do_GET = do_HEAD = do_POST = do_OPTIONS = do_PUT = do_DELETE = do_PATCH = route
 
     def preflight(self) -> None:
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -619,7 +639,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except INVALID as err:
             return self.fail(HTTPStatus.UNPROCESSABLE_ENTITY, f"{display}: {err}")
         except OSError as err:
-            return self.fail(HTTPStatus.INTERNAL_SERVER_ERROR, f"{display}: {err}")
+            return self.fail(HTTPStatus.INTERNAL_SERVER_ERROR, f"{display}: {problem(err)}")
 
     def save(self, page: str, path: Path, display: str, expected: str) -> None:
         # Requiring JSON prevents cross-origin form posts from bypassing preflight.
@@ -664,7 +684,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.common_headers()
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def reply(self, status: HTTPStatus, payload: Mapping[str, object], allow: str | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode()
@@ -687,7 +708,8 @@ def make_server(spec_dir: str | Path, port: int = DEFAULT_PORT, origins: Iterabl
 def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     # A terminal interrupts the whole process group, and the launcher then forwards the signal once more. Only
     # the first one may stop the server: a repeat would otherwise strike at any point of the shutdown.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    for repeated in STOP_SIGNALS:
+        signal.signal(repeated, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
@@ -734,9 +756,7 @@ def browser_target(value: str) -> tuple[str, str]:
         raise SpecError("use a URL without credentials, spaces or wildcards")
     if parts.scheme != "https" and not (parts.scheme == "http" and is_loopback(host)):
         raise SpecError("use HTTPS or a local HTTP URL such as http://localhost:8080")
-    pattern = f"{parts.scheme}://{'[::1]' if host == '::1' else host}"
-    site = f"{pattern}:{port}" if port and port != DEFAULT_WEB_PORTS[parts.scheme] else pattern
-    return site, pattern + "/*"
+    return site_origin(parts.scheme, host, port), site_origin(parts.scheme, host, None) + "/*"
 
 
 def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]]:
@@ -759,7 +779,8 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]
     exclude = browser.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
         raise SpecError("browser.exclude must be a list of path prefixes")
-    prefixes = [item.rstrip("/") for item in [*exclude, *args.exclude]]
+    # The bridge compares decoded paths, and one copied from the address bar comes encoded.
+    prefixes = [unquote(item).rstrip("/") for item in [*exclude, *args.exclude]]
     if any(not item.startswith("/") or "?" in item or "#" in item for item in prefixes):
         raise SpecError("exclude a path such as /account/auth")
     panel = args.panel or browser.get("panel", "collapsed")
@@ -777,13 +798,14 @@ def browser_executable(explicit: str | None) -> str:
         if found := shutil.which(name):
             return found
     # Playwright installs full Chromium separately from its headless shell.
-    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    # An empty variable counts as unset, as in Playwright: its path would search the annotated application.
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     if sys.platform == "darwin":
         cache = Path.home() / "Library/Caches"
     if sys.platform == "win32":
-        cache = Path(os.environ.get("LOCALAPPDATA", cache))
-    root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", cache / "ms-playwright"))
-    for build in sorted(root.glob("chromium-*"), reverse=True):
+        cache = Path(os.environ.get("LOCALAPPDATA") or cache)
+    root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or cache / "ms-playwright")
+    for build in sorted(root.glob("chromium-*"), key=lambda build: _natural(build.name), reverse=True):
         for pattern in ("chrome-linux*/chrome", "chrome-win*/chrome.exe", "**/*.app/Contents/MacOS/Chrom*"):
             for binary in build.glob(pattern):
                 if binary.is_file() and os.access(binary, os.X_OK):
@@ -855,8 +877,10 @@ def open_browser(args: argparse.Namespace) -> int:
     try:
         url, pattern, settings = browser_settings(args)
         executable = browser_executable(args.browser)
-        signal.signal(signal.SIGINT, _interrupt)
-        signal.signal(signal.SIGTERM, _interrupt)
+        for stop in STOP_SIGNALS:
+            # nohup ignores SIGHUP beforehand so that the browser outlives the terminal.
+            if stop.name != "SIGHUP" or signal.getsignal(stop) != signal.SIG_IGN:
+                signal.signal(stop, _interrupt)
         with browser_session(args.dir, pattern, settings) as (folder, server):
             print(f"UI Spec: {settings['site']} → {server.spec_dir}", flush=True)
             return launch_browser(
@@ -939,7 +963,7 @@ def check_file(path: Path) -> tuple[dict[str, Any], list[str], str | None]:
     try:
         spec, data = read_file(path)
     except (OSError, *INVALID) as err:
-        return record, [], str(err)
+        return record, [], problem(err)
     page, elements = spec["page"], spec["elements"]
     warnings: list[str] = []
     counts = {"elements": len(elements), "rules": 0, "chat": 0, "changes": 0}
@@ -1175,7 +1199,7 @@ def prompt(args: argparse.Namespace) -> int:
                     raise SpecError("file not found")
                 continue
         except (OSError, *INVALID) as err:
-            print(f"error: {display_name(path)}: {err}", file=sys.stderr)
+            print(f"error: {display_name(path)}: {problem(err)}", file=sys.stderr)
             return 1
         limits = spec.setdefault("breakpoints", limits)
         docs.append(spec)
@@ -1228,8 +1252,8 @@ Plan = tuple[str, str, bytes, list[str]]
 
 
 def plan_cleanup(path: Path, args: argparse.Namespace) -> Plan | None:
-    if path.is_symlink():
-        raise SpecError("refusing to replace a symbolic link")
+    # A preview does not stage the write that would refuse it.
+    refuse_link(path)
     spec, original = read_file(path)
     page = spec["page"]
     if error := file_name_error(path, page):
@@ -1286,7 +1310,7 @@ def clean(args: argparse.Namespace) -> int:
                 for entry in removed:
                     print(f"{'Would clear' if args.dry_run else 'Cleared'} {display_name(path)} [{page}] {entry}")
     except (OSError, *INVALID) as err:
-        print(f"error: {display_name(path)}: {err}", file=sys.stderr)
+        print(f"error: {display_name(path)}: {problem(err)}", file=sys.stderr)
         return 1
     return 0
 
@@ -1380,4 +1404,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # The launcher passes -X utf8. A direct call, as in the skill, would otherwise follow the locale.
+    for stream in (sys.stdout, sys.stderr):
+        cast(io.TextIOWrapper, stream).reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main())

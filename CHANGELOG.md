@@ -9,6 +9,31 @@
   as with `./ui-spec` in the folder where the launcher is installed.
 - Show in the README an example request for an assistant that applies saved tasks.
 
+### Fixed in the inspector
+
+- Keep the caret in the field in use after Ctrl+S, a window resize or an event of the page.
+  The next keys no longer reach the page.
+- Annotate the host of an open shadow tree when you select something inside it, instead of saving
+  a selector that finds nothing or another element.
+- Save working selectors for SVG elements such as `foreignObject` and for names such as `o:p`.
+- Warn when several elements match the selector of an annotation.
+- Export keys longer than 1,024 characters as YAML that `check` can read.
+- Let `initUISpec()` try again after a failed download.
+
+### Fixed in the commands
+
+- Remove the temporary profile and close the browser when the terminal that runs `open` closes,
+  or when a supervisor repeats the stop signal. `nohup` still keeps the browser open.
+- Apply `--exclude` to paths copied from the address bar with encoded characters.
+- Choose the newest Playwright build of Chromium. Ignore empty cache variables, which made `open`
+  look for a browser inside the application.
+- Refuse to save over a symbolic link, as `clean` does, instead of replacing the link.
+- Accept browser requests when `serve` uses port 80, and `--origin` values such as `https://shop.example:`.
+- Leave absolute directories out of system errors in HTTP replies and reports.
+- Report invalid characters in `--page` and invalid YAML escapes as errors without a traceback.
+- Write UTF-8 when an assistant runs `ui-spec.py` directly under another encoding.
+- Answer HEAD requests with 405, like other unsupported methods.
+
 ## 1.0.0
 
 First release of UI Spec and the version 1 document format.

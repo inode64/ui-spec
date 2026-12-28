@@ -333,11 +333,17 @@
       return s;
     return JSON.stringify(s).replace(CONTROL, escapeControl);
   }
+  // A YAML reader stops looking for the colon of a key after this many characters, unless ? introduces the key.
+  const SIMPLE_KEY_LIMIT = 1024;
+  function yamlKey(k, ind) {
+    const key = scalar(k);
+    return key.length > SIMPLE_KEY_LIMIT ? `? ${key}\n${ind}:` : `${key}:`;
+  }
   function yaml(v, ind = '') {
     if (Array.isArray(v)) return v.length ? v.map(x => `\n${ind}- ${scalar(x)}`).join('') : ' []';
     if (!isMapping(v)) return ` ${scalar(v)}`;
     const keys = Object.keys(v);
-    return keys.length ? keys.map(k => `\n${ind}${scalar(k)}:${yaml(v[k], `${ind}  `)}`).join('') : ' {}';
+    return keys.length ? keys.map(k => `\n${ind}${yamlKey(k, ind)}${yaml(v[k], `${ind}  `)}`).join('') : ' {}';
   }
   const toYAML = d =>
     `# UI Spec: ${d.page.replace(CONTROL, escapeControl)}\n# rules = permanent instructions · chat and before = pending requests${yaml(d)}\n`;
@@ -351,11 +357,11 @@
     if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
     return el.getClientRects().length > 0;
   }
+  const scopeOf = view => (view ? document.querySelector(view) : document);
   /** @param {{ selector: string, view?: string }} target */
   function find({ selector, view }) {
     try {
-      const scope = view ? document.querySelector(view) : document;
-      return scope?.querySelector(selector) ?? null;
+      return scopeOf(view)?.querySelector(selector) ?? null;
     } catch {
       return null;
     }
@@ -371,7 +377,8 @@
         parts.unshift(idSelector(el.id));
         break;
       }
-      let s = el.tagName.toLowerCase();
+      // SVG names such as foreignObject keep their case and a name such as o:p needs an escape.
+      let s = CSS.escape(el.localName);
       const p = el.parentElement;
       if (p) {
         const same = Array.from(p.children).filter(c => c.tagName === el.tagName);
@@ -1032,6 +1039,23 @@ textarea{min-height:64px;resize:vertical}
     else if (CFG.endpoint && !loading) loadRemote();
     else render(edited);
   };
+  // The panel is also written again after a save, a resize or an event of the page. Leave the caret in the field in
+  // use, or the next keys would go to the page.
+  function writeBody(html) {
+    const field = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (
+      body.querySelector('input:focus, textarea:focus')
+    );
+    const { selectionStart, selectionEnd, scrollTop } = field ?? {};
+    body.innerHTML = html;
+    if (!field) return;
+    const [[name, value]] = Object.entries(field.dataset);
+    const next = body.querySelector(`[data-${name}="${value}"]`);
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    // A number field has no selection to restore.
+    if (selectionStart !== null) next.setSelectionRange(selectionStart, selectionEnd);
+    next.scrollTop = scrollTop;
+  }
   function prune() {
     const { elements } = active.state;
     for (const [k, it] of Object.entries(elements)) {
@@ -1071,11 +1095,11 @@ textarea{min-height:64px;resize:vertical}
       now === page
         ? ''
         : warning(`The browser now shows ${esc(now)}, but this spec is for ${esc(page)}. Save or reload to switch.`);
-    if (view === 'el' && selectedItem()) body.innerHTML = moved + viewElement();
+    if (view === 'el' && selectedItem()) writeBody(moved + viewElement());
     else {
       view = 'list';
       prune();
-      body.innerHTML = moved + breakpointEditor(active.state) + viewList();
+      writeBody(moved + breakpointEditor(active.state) + viewList());
     }
     for (const b of body.querySelectorAll('[data-act=pick],[data-act=parent]')) b.disabled = now !== page;
     setStatus(statusMsg);
@@ -1118,7 +1142,7 @@ textarea{min-height:64px;resize:vertical}
     const grouped = ks.some(k => elements[k].view);
     let last = null;
     if (!ks.length)
-      return `<div class="empty"><p>This page has no elements in its spec yet.</p>
+      return `<div class="empty"><p>${active === projectDoc ? 'The project' : 'This page'} has no elements in its spec yet.</p>
       <p>Press <b>Select element</b> and click anywhere on the page. While selecting, clicks do not reach the page.</p></div>`;
     return `<ul class="list">${ks
       .map(k => {
@@ -1283,6 +1307,7 @@ textarea{min-height:64px;resize:vertical}
       ${el && viewOf(el) === '' ? warning('This element is inside a tab panel or dialog without an id. Give that container an id or data-ui-view so the AI can locate this view.') : ''}
       ${stable(it.selector) ? '' : warning('This element has no stable identifier. Give it an id or data-ui-id; otherwise the reference breaks when the HTML changes.')}
       ${el ? '' : warning('Not on the page in its current state.')}
+      ${el && scopeOf(it.view).querySelectorAll(it.selector).length > 1 ? warning('Several elements match this selector and the outline marks the first one. Give each its own id or data-ui-id.') : ''}
       <label class="f"><span>Name for people</span><input data-f="label" value="${esc(it.label)}"></label>
       <div class="tabs">${tabButtons('tab', tabs, tab)}</div>
       ${content}
@@ -1365,7 +1390,8 @@ textarea{min-height:64px;resize:vertical}
   /* ---------- selection on the page ---------- */
 
   const fromOverlay = e => e.composedPath().includes(host);
-  const targetOf = e => e.composedPath().find(n => n.nodeType === 1 && n !== document.documentElement) || null;
+  // The window sees the host of a shadow tree as the target. A selector cannot reach inside either.
+  const targetOf = ({ target }) => (target.nodeType === 1 && target !== document.documentElement ? target : null);
   function showHl(el) {
     const r = el.getBoundingClientRect();
     hl.hidden = false;

@@ -246,6 +246,10 @@ the ID belongs to the panel. Inserting a new heading can change the first match.
 when you select such elements. `npx ui-spec check` warns if they have rules or pending work.
 Give the target its own ID and update its key and selector.
 
+If several elements in the view match a selector, such as a repeated ID, the inspector warns and
+outlines the first one. A selector cannot reach inside a shadow tree, so selecting something there
+annotates the custom element that hosts it.
+
 ## The inspector panel
 
 Press Alt+Shift+S or click **UI Spec**. If the panel covers a control, choose **Move left** or **Move right**

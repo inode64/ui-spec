@@ -137,6 +137,21 @@ class Overlay(unittest.TestCase):
         item = read_spec(self.specs / "index.yaml")["elements"]["pay"]
         self.assertEqual(item["description"], "Send a receipt")
 
+    def test_module_initialization_can_be_retried_after_a_failed_download(self):
+        p = self.new_page()
+        for path in ("src/index.js", "skills/ui-spec/scripts/ui-spec-overlay.js"):
+            target = self.site / path
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / path, target)
+        p.route("**/ui-spec-overlay.js", lambda route: route.abort(), times=1)
+        p.goto(self.base + "/")
+        attempts = p.evaluate("""async () => {
+            const {initUISpec} = await import('/src/index.js');
+            const attempt = () => initUISpec({ui: false}).then(api => api === window.UISpec, () => 'failed');
+            return [await attempt(), await attempt()];
+        }""")
+        self.assertEqual(attempts, ["failed", True])
+
     def test_mark_opens_the_saved_key_and_keeps_other_drafts(self):
         path = self.page_file
         doc = read_spec(path)
@@ -191,6 +206,44 @@ class Overlay(unittest.TestCase):
         self.assertEqual(saved["discount"], elements["discount"])
         self.assertEqual(saved["#discount"]["selector"], "#discount")
         self.assertEqual(saved["#discount"]["description"], "Discount percentage")
+
+    def test_selection_finds_elements_with_names_that_need_care_in_a_selector(self):
+        p = self.open("/")
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <section style="padding-top:120px"><o:p class="prefixed">Pasted</o:p>
+            <svg width="200" height="40"><foreignObject width="200" height="40">
+                <span class="foreign">Label</span></foreignObject></svg></section>`)""")
+        for target, name in ((".prefixed", r"o\:p"), (".foreign", "foreignObject")):
+            with self.subTest(target=target):
+                self.inspect(p, target)
+                selector = p.locator(".es").inner_text()
+                self.assertIn(name, selector)
+                chosen = p.locator(target).element_handle()
+                self.assertTrue(chosen.evaluate("(el, css) => document.querySelector(css) === el", selector))
+
+    def test_selection_inside_a_shadow_tree_uses_its_host(self):
+        p = self.open("/")
+        p.evaluate("""() => {
+            document.body.insertAdjacentHTML('afterbegin',
+                '<div><button>Another button</button></div><x-card id="card"></x-card>');
+            const root = document.querySelector('#card').attachShadow({mode: 'open'});
+            root.innerHTML = '<div style="padding-top:120px"><button>Buy</button></div>';
+        }""")
+        self.inspect(p, "text=Buy")
+        expect(p.locator(".es")).to_have_text("#card")
+        expect(p.locator(".ek")).to_contain_text("x-card#card")
+
+    def test_panel_warns_when_a_selector_matches_several_elements(self):
+        p = self.open("/")
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `<div style="padding-top:120px">
+            <b id="price">First</b> <b id="price">Second</b> <b id="single">Third</b></div>`)""")
+        repeated = p.locator(".warn", has_text="Several elements match")
+        self.inspect(p, "text=Second")
+        expect(p.locator(".ek")).to_contain_text("First")
+        expect(repeated).to_have_count(1)
+        self.inspect(p, "#single")
+        expect(p.locator(".es")).to_have_text("#single")
+        expect(repeated).to_have_count(0)
 
     def test_repeated_selectors_stay_in_their_saved_views(self):
         path = self.specs / "tabs_html.yaml"
@@ -795,6 +848,8 @@ class Overlay(unittest.TestCase):
                 "\ufffe",
             ],
         )
+        # A YAML reader gives up on a simple key after 1,024 characters.
+        data["elements"] |= {"k" * size: {"selector": "#pay", "rules": ["Keep it"]} for size in (1024, 1025)}
         write_spec(path, data)
         p = self.open()
         self.assertEqual(p.evaluate("UISpec.data"), data)
@@ -1097,6 +1152,7 @@ class Overlay(unittest.TestCase):
         p = self.open(viewport={"width": 980, "height": 800})
         expect(p.locator(".dev")).to_contain_text("Desktop")
         p.click("#uispec-project")
+        expect(p.locator(".empty")).to_contain_text("The project has no elements")
         self.assertNotIn("breakpoints", p.evaluate("UISpec.project"))
         expect(p.locator(".dev")).to_contain_text("Tablet")
         self.inspect(p, "#total")
@@ -1846,6 +1902,55 @@ class Overlay(unittest.TestCase):
         expect(p.locator(".stt")).to_contain_text("Saved to")
         self.assertLessEqual(p.evaluate("snapshots"), 2)
         self.assertEqual(read_spec(self.page_file)["elements"]["pay"]["chat"], ["Check the total"])
+
+    def test_the_field_in_use_keeps_the_caret_when_the_panel_is_written_again(self):
+        p = self.open(viewport={"width": 1200, "height": 900})
+        p.evaluate("""() => {
+            window.pageKeys = '';
+            addEventListener('keydown', e => { pageKeys += e.key; });
+        }""")
+        p.click("[data-k=pay]")
+
+        def page_event():
+            p.evaluate("document.querySelector('h1').click()")
+            # The panel waits for the handlers of the page before it reads the result.
+            p.wait_for_timeout(150)
+
+        def save():
+            p.keyboard.press("Control+s")
+            expect(p.locator(".stt")).to_contain_text("Saved to")
+
+        def resize():
+            p.set_viewport_size({"width": 700, "height": 900})
+            expect(p.locator(".dev")).to_contain_text("700px")
+
+        for selector in ("[data-f=description]", "[data-f=label]"):
+            box = p.locator(selector)
+            for action in (page_event, save, resize):
+                with self.subTest(selector=selector, action=action.__name__):
+                    p.set_viewport_size({"width": 1200, "height": 900})
+                    box.fill("before after")
+                    for _ in " after":
+                        box.press("ArrowLeft")
+                    old = box.element_handle()
+                    action()
+                    # Without a new element the caret would stay in place by itself.
+                    self.assertFalse(old.evaluate("element => element.isConnected"))
+                    expect(box).to_be_focused()
+                    p.keyboard.type(" and")
+                    expect(box).to_have_value("before and after")
+        self.assertEqual(p.evaluate("pageKeys"), "")
+
+    def test_a_page_event_keeps_the_breakpoint_in_use(self):
+        p = self.open()
+        p.click("[data-act=edit-widths]")
+        tablet = p.locator("[data-width=tablet]")
+        tablet.fill("60")
+        old = tablet.element_handle()
+        p.evaluate("document.querySelector('h1').click()")
+        p.wait_for_function("element => !element.isConnected", arg=old)
+        expect(tablet).to_be_focused()
+        expect(tablet).to_have_value("60")
 
     def test_save_serializes_the_page_only_for_the_write_and_concurrent_edit_check(self):
         p = self.open()

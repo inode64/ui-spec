@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,21 @@ class Plugin(unittest.TestCase):
             with self.subTest(platform=platform):
                 manifest = json.loads((ROOT / f"skills/.{platform}-plugin/plugin.json").read_text())
                 self.assertEqual(manifest["version"], version)
+
+    def test_a_version_mismatch_keeps_the_archive_built_before(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        archive = plugin.pack(folder)
+        valid = archive.read_bytes()
+        for platform in ("claude", "codex"):
+            manifest = folder / f".{platform}-plugin/plugin.json"
+            manifest.parent.mkdir()
+            manifest.write_text(json.dumps({"version": "0.0.0"}))
+        with (
+            mock.patch.object(plugin, "PLUGIN", folder),
+            self.assertRaisesRegex(ValueError, "must match package version"),
+        ):
+            plugin.pack(folder)
+        self.assertEqual(archive.read_bytes(), valid)
 
     def test_marketplaces_and_upload_share_the_same_skill(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

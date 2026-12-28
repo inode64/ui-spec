@@ -15,6 +15,10 @@ export async function initUISpec(options = {}) {
   if (!window.UISpec && !loading) {
     window.UISpecConfig = { ...window.UISpecConfig, ...options };
     loading = import('../skills/ui-spec/scripts/ui-spec-overlay.js');
+    // Let a later call try again after a failed download.
+    loading.catch(() => {
+      loading = undefined;
+    });
   }
   await loading;
   // The inspector has set it by the time its module finishes loading.

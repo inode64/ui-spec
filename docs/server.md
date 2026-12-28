@@ -32,7 +32,8 @@ npx ui-spec open http://localhost:8080 --panel open --exclude /account/recovery
 Open a **trusted** site in a temporary Chromium profile. Navigation and sign-in go directly
 to that site. Actions affect the real application. Select **UI Spec → Select element → Chat → Add & save**
 to write an annotation. Look for **Saved to** before navigating away. Closing all windows from
-this launch or pressing Ctrl+C stops the local service and removes the temporary profile. Saved
+this launch or pressing Ctrl+C stops the local service and removes the temporary profile. On Linux
+and macOS, closing the terminal does the same unless you started the command with `nohup`. Saved
 YAML stays in the project.
 
 | Argument | Behavior |
@@ -114,7 +115,7 @@ crashes while holding a lock, confirm that no writer is running before removing 
 | 411 | Missing `Content-Length` |
 | 413 | The request body or resulting YAML exceeds 1 MiB |
 | 415 | The request content type must be `application/json` |
-| 422 | The existing file is invalid or exceeds 1 MiB. The server preserves it. |
+| 422 | The existing file is invalid or exceeds 1 MiB, or a save would replace a symbolic link. The server preserves it. |
 
 The server rejects duplicate keys in JSON and YAML. Before replacing a file, it checks that the result fits
 the reader's size and structure limits. The limit is 100,000 nodes, counting collections and scalar values
@@ -129,7 +130,7 @@ The server can write to the checkout at a browser's request. Use it with trusted
   CORS headers.
 - POST requires `Content-Type: application/json`. A cross-origin form cannot submit that content type without a
   successful preflight.
-- The `Host` header must be `127.0.0.1:PORT` or `localhost:PORT`. A site that rebinds its DNS to loopback
+- The `Host` header must be `127.0.0.1:PORT` or `localhost:PORT`. Port 80 can be omitted. A site that rebinds its DNS to loopback
   still sends its own host name and the server rejects the request.
 - Responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Generated file names have no path separators or dot segments. The server validates the document, writes a
