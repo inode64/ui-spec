@@ -129,9 +129,9 @@ Several routes can share a page, and one route can contain several views.
 - **Menus and dialogs.** Open the menu or dialog first and then choose **Select element**. Clicks and
   keys in the panel do not reach the page, so it usually stays open. One that closes when it loses the
   focus still closes.
-- **Modal dialogs.** While a native `<dialog>` opened with `showModal()` is on screen, the browser
-  blocks everything outside it, including the panel. To annotate its contents, open it with `show()`
-  from the browser console.
+- **Modal dialogs.** The browser blocks everything outside a native `<dialog>` opened with
+  `showModal()`, so the inspector moves inside until it closes. It cannot enter a dialog that a web
+  component keeps in its shadow tree. Open that one with `show()` from the browser console.
 - **Single-page applications.** The panel follows route changes without a reload. Unsaved edits stay
   with their original page. Selection pauses until you return to that route, save your
   edits or confirm that you want to discard them.

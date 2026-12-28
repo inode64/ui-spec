@@ -735,6 +735,47 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
 
+    def test_a_modal_dialog_of_the_page_can_be_annotated(self):
+        p = self.open()
+        p.evaluate("""() => {
+            for (const id of ['confirm', 'edit']) {
+                const dialog = document.createElement('dialog');
+                dialog.id = id;
+                dialog.innerHTML = `<button id="${id}-ok">OK</button>`;
+                // This style would move the panel with the dialog and clip it.
+                dialog.style = 'left: 30%; top: 50%; margin: 0; overflow: auto; transform: translate(-50%, -50%)';
+                document.body.append(dialog);
+            }
+        }""")
+        place = p.locator(".panel").bounding_box()
+        # The last one to open can come first in the document.
+        for name in ("edit", "confirm"):
+            with self.subTest(name):
+                p.evaluate("id => document.getElementById(id).showModal()", name)
+                expect(p.locator(f"#{name} > #uispec-host")).to_have_count(1)
+                self.assertEqual(p.locator(".panel").bounding_box(), place)
+                self.inspect(p, f"#{name}-ok")
+                expect(p.locator(".es")).to_have_text(f"#{name}-ok · in #{name}")
+                p.locator("[data-f=description]").press_sequentially(f"Close {name}")
+                p.keyboard.press("Escape")
+                expect(p.locator(f"#{name}")).to_have_js_property("open", True)
+        p.evaluate("document.getElementById('confirm').close()")
+        self.inspect(p, "#edit-ok")
+        expect(p.locator("[data-f=description]")).to_have_value("Close edit")
+        p.evaluate("document.getElementById('edit').close()")
+        expect(p.locator("body > #uispec-host")).to_have_count(1)
+        expect(p.locator("[data-f=description]")).to_have_value("Close edit")
+
+    def test_the_panel_works_when_the_page_blocks_everything_outside_its_dialog(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const pay = document.getElementById('pay');
+            for (const element of document.body.children) element.inert = !element.contains(pay);
+        }""")
+        self.assertTrue(p.evaluate("document.getElementById('uispec-host').inert"))
+        self.inspect(p, "#pay")
+        expect(p.locator(".es")).to_contain_text("#pay")
+
     def test_saved_paths_do_not_count_the_inspector(self):
         p = self.open()
         p.evaluate("""() => {

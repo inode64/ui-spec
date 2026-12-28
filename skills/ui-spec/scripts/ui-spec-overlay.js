@@ -954,12 +954,27 @@ textarea{min-height:64px;resize:vertical}
   showMoveDirection();
   NARROW_PANEL.addEventListener('change', showMoveDirection);
 
+  // In the order in which they opened, which can differ from the one they have in the document.
+  let dialogs = /** @type {Element[]} */ ([]);
   function attach() {
-    if (!host.isConnected) (document.body || document.documentElement).append(host);
+    // Libraries that draw their own dialogs mark the rest of the page as inert.
+    host.inert = false;
+    // The browser does the same outside the last modal dialog, so the inspector has to be inside.
+    const modal = [...document.querySelectorAll('dialog:modal')];
+    dialogs = [...dialogs.filter(d => modal.includes(d)), ...modal.filter(d => !dialogs.includes(d))];
+    const dialog = dialogs.at(-1);
+    const parent = dialog ?? document.body ?? document.documentElement;
+    if (host.parentNode === parent) return;
+    parent.append(host);
+    // Above the page, a dialog with a transform or its own scroll neither moves nor clips the panel.
+    host.popover = dialog ? 'manual' : null;
+    if (dialog) host.showPopover?.();
   }
   function mount() {
     attach();
     document.adoptedStyleSheets.push(styleSheet(`html.${MODE_CLASS},html.${MODE_CLASS} *{cursor:crosshair!important}`));
+    // A dialog opens or closes.
+    addEventListener('toggle', attach, true);
     // Turbo and similar routers replace the whole body, and the inspector with it.
     setInterval(attach, REFRESH_MS);
     if (CFG.endpoint) $('[data-act=reload]').textContent = 'Reload from repository';
@@ -1902,6 +1917,8 @@ textarea{min-height:64px;resize:vertical}
     host.addEventListener(t, e => e.stopPropagation(), { passive: true });
   // Inside the panel, Ctrl+S or Cmd+S saves the spec instead of the page.
   host.addEventListener('keydown', e => {
+    // The browser would close the modal dialog that contains the panel.
+    if (e.key === 'Escape') e.preventDefault();
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
       e.preventDefault();
       save();
