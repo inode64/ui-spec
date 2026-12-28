@@ -809,7 +809,7 @@ textarea{min-height:64px;resize:vertical}
 .ic{border:0;background:none;font-size:20px;line-height:1;padding:4px 8px;min-height:34px}
 .tb{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .tb button{font-size:13px}
-.body{flex:1;overflow:auto;padding:12px 14px 20px}
+.body{flex:1;overflow:auto;padding:12px 14px 20px;outline:0}
 @media (max-height:540px){.panel{overflow:auto}.panel>*{flex:none}.body{overflow:visible}.ph{position:sticky;top:0;background:var(--bg);z-index:1}}
 .st{padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .stt{overflow-wrap:anywhere;max-height:4.5em;overflow:auto}.stt.error{color:var(--bad)}
@@ -883,8 +883,15 @@ textarea{min-height:64px;resize:vertical}
   const host = document.createElement('div');
   host.id = 'uispec-host';
   host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646';
+  // A content security policy that allows the script still blocks a style element.
+  function styleSheet(css) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    return sheet;
+  }
   const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${CSS_TEXT}</style><div class="w">
+  root.adoptedStyleSheets = [styleSheet(CSS_TEXT)];
+  root.innerHTML = `<div class="w">
   <div class="marks"></div>
   <div class="hl" hidden><span class="hl-tag"></span></div>
   <div class="banner" hidden><span class="bt"></span>
@@ -904,7 +911,7 @@ textarea{min-height:64px;resize:vertical}
       <button data-act="list">Elements</button>
       <button data-act="export">Export</button>
     </nav>
-    <div class="body"></div>
+    <div class="body" tabindex="-1"></div>
     <footer class="st"><span class="stt" role="status"></span><span class="sa"><button data-act="recover" hidden>Review browser copy</button><button data-act="reload">Reload</button><button class="pri" data-act="save" title="Save (Ctrl+S)" disabled>Save</button></span></footer>
   </aside>
   <div class="modal" hidden><div class="mc" role="dialog" aria-label="Export or import">
@@ -945,15 +952,13 @@ textarea{min-height:64px;resize:vertical}
   if (stored(PANEL_POSITION) === FLIPPED) layout.classList.add(FLIPPED);
   showMoveDirection();
   NARROW_PANEL.addEventListener('change', showMoveDirection);
-  const pageCss = document.createElement('style');
-  pageCss.textContent = `html.${MODE_CLASS},html.${MODE_CLASS} *{cursor:crosshair!important}`;
 
   function attach() {
     if (!host.isConnected) (document.body || document.documentElement).append(host);
-    if (!pageCss.isConnected) document.head?.append(pageCss);
   }
   function mount() {
     attach();
+    document.adoptedStyleSheets.push(styleSheet(`html.${MODE_CLASS},html.${MODE_CLASS} *{cursor:crosshair!important}`));
     // Turbo and similar routers replace the whole body, and the inspector with it.
     setInterval(attach, REFRESH_MS);
     if (CFG.endpoint) $('[data-act=reload]').textContent = 'Reload from repository';
@@ -1044,22 +1049,22 @@ textarea{min-height:64px;resize:vertical}
     else if (CFG.endpoint && !loading) loadRemote();
     else render(edited);
   };
-  // The panel is also written again after a save, a resize or an event of the page. Leave the caret in the field in
-  // use, or the next keys would go to the page.
+  // The panel is also written again after a save, a resize or an event of the page. Keep the focus and the caret in
+  // the panel, or the next keys would go to the page.
   function writeBody(html) {
-    const field = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (
-      body.querySelector('input:focus, textarea:focus')
-    );
-    const { selectionStart, selectionEnd, scrollTop } = field ?? {};
+    const focused = /** @type {HTMLTextAreaElement | null} */ (body.querySelector(':focus'));
+    const { selectionStart, selectionEnd, scrollTop } = focused ?? {};
+    const expanded = body.querySelector('details[open]');
     body.innerHTML = html;
-    if (!field) return;
-    const [[name, value]] = Object.entries(field.dataset);
-    const next = body.querySelector(`[data-${name}="${value}"]`);
-    if (!next) return;
-    next.focus({ preventScroll: true });
-    // A number field has no selection to restore.
-    if (selectionStart !== null) next.setSelectionRange(selectionStart, selectionEnd);
-    next.scrollTop = scrollTop;
+    if (expanded) body.querySelector('details')?.toggleAttribute('open', true);
+    if (!focused) return;
+    const data = Object.entries(/** @type {Record<string, string>} */ (focused.dataset));
+    const attributes = data.map(([name, value]) => `[data-${name}="${CSS.escape(value)}"]`);
+    const next = body.querySelector(focused.localName + attributes.join(''));
+    (next ?? body).focus({ preventScroll: true });
+    // Neither a button nor a number field has a selection to restore.
+    if (next && selectionStart != null) next.setSelectionRange(selectionStart, selectionEnd);
+    if (next) next.scrollTop = scrollTop;
   }
   function prune() {
     const { elements } = active.state;

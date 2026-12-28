@@ -1029,6 +1029,25 @@ class Clean(unittest.TestCase):
         self.assertTrue(self.path.is_symlink())
         self.assertEqual(target.read_bytes(), original)
 
+    def test_a_reader_that_leaves_early_does_not_stop_the_command(self):
+        (self.folder / "shop.yaml").write_text(encode(sample("/shop")))
+        for command, *options in (["check", "--pending"], ["clean", "--all"]):
+            reader, writer = os.pipe()
+            os.close(reader)
+            with (
+                self.subTest(command=command),
+                # Write each line at once, as a long output does.
+                contextlib.redirect_stdout(os.fdopen(writer, "w", buffering=1)) as output,
+                contextlib.redirect_stderr(io.TextIOWrapper(io.BytesIO())) as errors,
+                mock.patch.object(sys, "argv", [str(SCRIPT), command, "--dir", str(self.folder), *options]),
+                self.assertRaises(SystemExit) as result,
+            ):
+                runpy.run_path(str(SCRIPT), run_name="__main__")
+            output.close()
+            errors.seek(0)
+            self.assertEqual((result.exception.code, errors.read()), (1, ""))
+        self.assertEqual(self.command("check", "--pending"), "")
+
     def test_invalid_selection_or_file_cannot_clear_work(self):
         original = self.path.read_bytes()
         for options in (

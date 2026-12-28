@@ -519,7 +519,6 @@ class Overlay(unittest.TestCase):
         expect(description).to_be_focused()
         self.assertEqual(p.evaluate("snapshots"), 0)
         p.click("[data-t=devices]")
-        p.click(".changes summary")
         self.assertIn("Current · Confirm <once>", changes.inner_text())
         mobile = p.locator('[data-f="devices.mobile"]')
         mobile.fill("Inline")
@@ -746,6 +745,17 @@ class Overlay(unittest.TestCase):
         expect(p.locator("[data-f=description]")).to_have_value("Send a receipt")
         self.save(p)
         expect(p.locator("#uispec-host")).to_have_count(1)
+
+    def test_the_panel_keeps_its_styles_under_the_documented_policy(self):
+        page = self.site / "with-script.html"
+        policy = f"default-src 'self'; script-src 'self' {self.api}; connect-src {self.api}"
+        meta = f'<head><meta http-equiv="Content-Security-Policy" content="{policy}">'
+        page.write_text(page.read_text().replace("<head>", meta))
+        p = self.open()
+        expect(p.locator(".panel")).to_have_css("position", "fixed")
+        expect(p.locator(".modal")).to_be_hidden()
+        p.click("[data-act=inspect]")
+        expect(p.locator("#amount")).to_have_css("cursor", "crosshair")
 
     def test_the_printed_page_omits_the_inspector(self):
         p = self.open()
@@ -2027,6 +2037,37 @@ class Overlay(unittest.TestCase):
                     p.keyboard.type(" and")
                     expect(box).to_have_value("before and after")
         self.assertEqual(p.evaluate("pageKeys"), "")
+
+    def test_the_keyboard_stays_in_the_panel_when_its_buttons_write_it_again(self):
+        p = self.open()
+        p.evaluate("""() => {
+            window.pageKeys = '';
+            addEventListener('keydown', e => { pageKeys += e.key; });
+        }""")
+        p.locator("[data-k=pay]").press("Enter")
+        p.locator("[data-act=tab][data-t=rules]").press("Enter")
+        expect(p.locator("[data-act=tab][data-t=rules]")).to_be_focused()
+        p.locator("[data-act=del-rule]").last.press("Enter")
+        expect(p.locator("[data-act=del-rule]")).to_have_count(1)
+        # The next Tab continues inside the panel even without the button that had the focus.
+        expect(p.locator(".body")).to_be_focused()
+        p.keyboard.press("Tab")
+        expect(p.locator(".eh [data-act=list]")).to_be_focused()
+        self.assertEqual(p.evaluate("pageKeys"), "")
+
+    def test_pending_changes_stay_open_while_they_are_verified(self):
+        doc = read_spec(self.page_file)
+        doc["elements"]["pay"]["before"] = {"description": "Old", "devices": {"mobile": "Narrow"}}
+        write_spec(self.page_file, doc)
+        p = self.open()
+        p.click("[data-k=pay]")
+        p.click(".changes summary")
+        old = p.locator(".changes").element_handle()
+        p.evaluate("document.querySelector('h1').click()")
+        p.wait_for_function("element => !element.isConnected", arg=old)
+        for left in (1, 0):
+            p.locator("[data-act=done-change]").first.click(timeout=1000)
+            expect(p.locator("[data-act=done-change]")).to_have_count(left)
 
     def test_a_page_event_keeps_the_breakpoint_in_use(self):
         p = self.open()

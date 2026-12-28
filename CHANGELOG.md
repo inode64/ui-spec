@@ -13,7 +13,9 @@
 ### Fixed in the inspector
 
 - Keep the caret in the field in use after Ctrl+S, a window resize or an event of the page.
-  The next keys no longer reach the page.
+  The next keys no longer reach the page, nor after pressing a button of the panel with the keyboard.
+- Keep **Pending changes** open while you verify its fields.
+- Show the panel with its styles when the content security policy of the page only allows its script.
 - Annotate the host of an open shadow tree when you select something inside it, instead of saving
   a selector that finds nothing or another element.
 - Save working selectors for SVG elements such as `foreignObject` and for names such as `o:p`.
@@ -42,6 +44,8 @@
 - Quote texts with the separators U+2028 and U+2029, so that YAML 1.2 readers no longer add spaces to
   them or reject the file.
 - Write UTF-8 when an assistant runs `ui-spec.py` directly under another encoding.
+- Finish `clean` when the reader of its output stops early, as in `ui-spec clean | head`, and end
+  the other commands without a traceback.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 
 ## 1.0.0

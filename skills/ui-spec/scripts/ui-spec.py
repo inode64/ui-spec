@@ -1291,6 +1291,8 @@ def clean(args: argparse.Namespace) -> int:
     except (OSError, SpecError) as err:
         print(f"{folder}: {err}", file=sys.stderr)
         return 1
+    status = 0
+    report: list[str] = []
     # Validate the entire selection before replacing any document.
     plans: dict[Path, Plan] = {}
     try:
@@ -1310,12 +1312,15 @@ def clean(args: argparse.Namespace) -> int:
             for path, (page, revision, _, removed) in plans.items():
                 if not args.dry_run:
                     write_atomic(path, page, staged[path], revision)
-                for entry in removed:
-                    print(f"{'Would clear' if args.dry_run else 'Cleared'} {display_name(path)} [{page}] {entry}")
+                action = "Would clear" if args.dry_run else "Cleared"
+                report.extend(f"{action} {display_name(path)} [{page}] {entry}" for entry in removed)
     except (OSError, *INVALID) as err:
         print(f"error: {display_name(path)}: {problem(err)}", file=sys.stderr)
-        return 1
-    return 0
+        status = 1
+    # Printing between the writes would stop them halfway when the reader of the output, such as head, leaves.
+    for line in report:
+        print(line)
+    return status
 
 
 def add_clean_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> argparse.ArgumentParser:
@@ -1410,4 +1415,11 @@ if __name__ == "__main__":
     # The launcher passes -X utf8. A direct call, as in the skill, would otherwise follow the locale.
     for stream in (sys.stdout, sys.stderr):
         cast(io.TextIOWrapper, stream).reconfigure(encoding="utf-8", errors=stream.errors)
-    sys.exit(main())
+    try:
+        code = main()
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # The reader has what it wanted. Discard the rest, which Python would try to write again on exit.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        code = 1
+    sys.exit(code)
