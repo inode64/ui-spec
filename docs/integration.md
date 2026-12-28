@@ -16,6 +16,20 @@ for the selected site on each launch.
 
 Every option uses the same `ui-spec-overlay.js` script and [document format](format.md).
 
+### Options
+
+Set `window.UISpecConfig` before a script tag loads, or pass the same options to
+[`initUISpec()`](../README.md#use-the-browser-module). `ui-spec open` chooses its own options.
+
+| Option | Purpose |
+| --- | --- |
+| `endpoint` | Server URL ending in `/ui-spec`. It overrides `data-endpoint`. Omit both to use browser storage |
+| `page` | [Page name](format.md#pages-and-views), as text or a function that returns it |
+| `breakpoints` | Default widths, such as `{ tablet: 600, desktop: 960 }`, when the YAML sets none |
+| `ui` | Set it to `false` to load the data [without the panel](verification.md#optional-browser-automation) |
+| `seed` | Initial `elements` for a page without a saved document. If it names another `page`, the inspector ignores it. With a server, press **Save** to keep it |
+| `specPath` | File path that prompts and exports show for the page when there is no endpoint |
+
 ### Application integration
 
 For daily use in an application that runs from its checkout, serve the inspector and provide a

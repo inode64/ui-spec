@@ -8,6 +8,7 @@
 - Stop `open` and `serve` before they start when `--dir` exists and is not a directory,
   as with `./ui-spec` in the folder where the launcher is installed.
 - Show in the README an example request for an assistant that applies saved tasks.
+- Include OpenRC and systemd service files to run `serve` on a trusted development machine.
 
 ### Fixed in the inspector
 

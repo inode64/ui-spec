@@ -12,7 +12,7 @@ Write messages in your own language. The inspector stores each message in the fi
   The instructions stay in the file after the work is done.
 - **Chat** requests a new action. The AI uses the selected element as the starting point in the UI.
   The change can affect that element, its surroundings or related components. For example, select
-  the amount field and enter “Añade un boton a la derecha para recalcular el importe”. The button
+  the amount field and enter “Añade un botón a la derecha para recalcular el importe”. The button
   belongs to the right of that field. Use **Done → Save** to clear a completed message.
 
 ## Shared project file
@@ -126,6 +126,9 @@ Several routes can share a page, and one route can contain several views.
   for `data-ui-view`. The inspector resolves the selector inside that view. If the view is
   missing, a matching control in another view keeps its own annotations.
   See the [tabbed demo](../demo/tabs.html).
+- **Modal dialogs.** While a native `<dialog>` opened with `showModal()` is on screen, the browser
+  blocks everything outside it, including the panel. To annotate its contents, open it with `show()`
+  from the browser console.
 - **Single-page applications.** The panel follows route changes without a reload. Unsaved edits stay
   with their original page. Selection pauses until you return to that route, save your
   edits or confirm that you want to discard them.

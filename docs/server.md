@@ -41,7 +41,7 @@ YAML stays in the project.
 | `URL` | HTTPS, or HTTP on localhost, a subdomain of localhost, 127.0.0.1 or [::1]. Sign in on the page. Keep secrets out of the URL. |
 | `--root PATH` | Annotate the application in this directory. Defaults to the current working directory. |
 | `--dir PATH` | Write annotations under this directory. Defaults to `ui-spec/` in the application root. A path that exists and is not a directory stops the command before the browser opens. |
-| `--browser PATH` | Choose an executable that supports unpacked extensions. By default the launcher checks Chromium on PATH and then full Chromium in the Playwright cache. |
+| `--browser PATH` | Choose an executable that supports unpacked extensions. By default the launcher looks for `chromium`, `chromium-browser` or `chrome-for-testing` on PATH and then for full Chromium in the Playwright cache. |
 | `--panel open` | Show the panel immediately. The default `collapsed` shows the floating button. |
 | `--exclude /path` | Skip this path and its descendants. Repeat for more paths. |
 | `--dev` | Use the configured development URL. Start your application separately. |
@@ -111,11 +111,12 @@ crashes while holding a lock, confirm that no writer is running before removing 
 | 400 | Invalid page key or JSON, a [format](format.md) violation, or a document for a different page |
 | 403 | Unauthorized origin or invalid `Host` header |
 | 404 / 405 | Unknown route or unsupported method |
-| 409 | The revision changed or another route owns the file. Choose distinct page names for colliding routes. |
+| 409 | The revision changed, another writer holds the lock or another route owns the file. Choose distinct page names for colliding routes. |
 | 411 | Missing `Content-Length` |
 | 413 | The request body or resulting YAML exceeds 1 MiB |
 | 415 | The request content type must be `application/json` |
 | 422 | The existing file is invalid or exceeds 1 MiB, or a save would replace a symbolic link. The server preserves it. |
+| 500 | The system refused to read or write the file |
 
 The server rejects duplicate keys in JSON and YAML. Before replacing a file, it checks that the result fits
 the reader's size and structure limits. The limit is 100,000 nodes, counting collections and scalar values

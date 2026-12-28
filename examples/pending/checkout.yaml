@@ -7,7 +7,7 @@ elements:
     rules:
       - Mantén siempre dos decimales.
     chat:
-      - Añade un boton a la derecha para recalcular el importe
+      - Añade un botón a la derecha para recalcular el importe
     devices:
       mobile: Full width
     before:

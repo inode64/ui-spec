@@ -748,7 +748,7 @@ class Overlay(unittest.TestCase):
         self.assertEqual(read_spec(self.page_file)["elements"]["amount"], {"selector": "#amount", "rules": [rule]})
         self.assertIn("No pending tasks", p.evaluate("UISpec.prompt()"))
         p.click("[data-t=chat]")
-        example = "Añade un boton a la derecha para recalcular el importe"
+        example = "Añade un botón a la derecha para recalcular el importe"
         box = p.locator("[data-b=chat]")
         expect(box).to_have_accessible_name("New action starting from this element")
         expect(box).to_have_accessible_description("")
