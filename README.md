@@ -45,7 +45,7 @@ npm install --save-dev @inode64/ui-spec
 ```
 
 To use a local build, run `npm pack` in the UI Spec checkout. From your application
-run `npm install --save-dev /path/to/inode64-ui-spec-1.0.0.tgz`.
+run `npm install --save-dev /path/to/inode64-ui-spec-1.1.0.tgz`.
 
 The browser module and demo have no runtime package dependencies. For **open**,
 **serve**, **check**, **prompt** and **clean**, choose one of these setups:

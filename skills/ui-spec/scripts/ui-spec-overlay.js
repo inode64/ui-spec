@@ -109,7 +109,7 @@
     return ['mobile', ...WIDTHS].map(k => `${k} ${range[k]}`).join(' · ');
   }
   // The browser suite compares it with the version in package.json.
-  const PACKAGE_VERSION = '1.0.0';
+  const PACKAGE_VERSION = '1.1.0';
   const REFRESH_MS = 1000;
   const READING = 'Reading page and project…';
   const NOT_SAVED = 'Not saved';

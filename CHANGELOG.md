@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Declare Node.js 22 as the oldest supported version in `package.json`.
 - Name the annotated application with `--root PATH` in every Python command. `--dir`,
