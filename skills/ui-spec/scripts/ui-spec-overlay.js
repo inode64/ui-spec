@@ -366,22 +366,24 @@
       return null;
     }
   }
+  // A form returns its field named id or children instead of its own property.
+  const idOf = (/** @type {Element} */ el) => el.getAttribute('id');
   const idSelector = id => `#${CSS.escape(id)}`;
   const dataSelector = (name, value) => `[data-ui-${name}="${CSS.escape(value)}"]`;
   function cssPath(el) {
-    if (el.id) return idSelector(el.id);
+    if (idOf(el)) return idSelector(idOf(el));
     if (el.dataset?.uiId) return dataSelector('id', el.dataset.uiId);
     const parts = [];
     while (el && el.nodeType === 1 && el !== document.documentElement) {
-      if (el.id) {
-        parts.unshift(idSelector(el.id));
+      if (idOf(el)) {
+        parts.unshift(idSelector(idOf(el)));
         break;
       }
       // SVG names such as foreignObject keep their case and a name such as o:p needs an escape.
       let s = CSS.escape(el.localName);
       const p = el.parentElement;
       if (p) {
-        const same = Array.from(p.children).filter(c => c.tagName === el.tagName);
+        const same = [...p.querySelectorAll(`:scope > ${s}`)];
         if (same.length > 1) s += `:nth-of-type(${same.indexOf(el) + 1})`;
       }
       parts.unshift(s);
@@ -396,7 +398,7 @@
     const v = el.parentElement?.closest(VIEW);
     if (!v) return null;
     if (v.dataset.uiView) return dataSelector('view', v.dataset.uiView);
-    return v.id ? idSelector(v.id) : '';
+    return idOf(v) ? idSelector(idOf(v)) : '';
   }
   function stable(selector) {
     // Escaped punctuation and leading digits belong to the ID, even when CSS.escape adds a space.
@@ -936,7 +938,7 @@ textarea{min-height:64px;resize:vertical}
       /[&<>"']/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
     );
-  const tagOf = el => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '');
+  const tagOf = el => el.tagName.toLowerCase() + (idOf(el) ? `#${idOf(el)}` : '');
   // The root element cannot be selected.
   const parentOf = el => (el.parentElement !== document.documentElement && el.parentElement) || null;
   function place(node, rect, gap = 0) {
@@ -1499,7 +1501,7 @@ textarea{min-height:64px;resize:vertical}
       keys.find(key => elements[key].selector === selector && matches(key)) ??
       keys.find(matches);
     if (k === undefined) {
-      k = el.id || el.dataset?.uiId || selector;
+      k = idOf(el) || el.dataset?.uiId || selector;
       if (elements[k]) k = container ? `${container} ${selector}` : selector;
       if (elements[k]) {
         setStatus('This key already belongs to another element. Check the spec.');

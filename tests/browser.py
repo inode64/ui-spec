@@ -236,6 +236,17 @@ class Overlay(unittest.TestCase):
         expect(p.locator(".es")).to_have_text("#card")
         expect(p.locator(".ek")).to_contain_text("x-card#card")
 
+    def test_fields_named_like_a_property_do_not_break_the_selectors_of_their_form(self):
+        p = self.open("/")
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `<form style="padding-top:120px">
+            <input name="id"><input name="children"><button type="button">Add</button>
+            <button type="button">Remove</button></form>`)""")
+        self.inspect(p, "text=Remove")
+        expect(p.locator(".es")).to_have_text("body > form:nth-of-type(1) > button:nth-of-type(2)")
+        p.click("[data-act=parent]")
+        expect(p.locator(".es")).to_have_text("body > form:nth-of-type(1)")
+        expect(p.locator(".ek")).to_contain_text("form ·")
+
     def test_panel_warns_when_a_selector_matches_several_elements(self):
         p = self.open("/")
         p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `<div style="padding-top:120px">
