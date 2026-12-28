@@ -1915,6 +1915,11 @@ textarea{min-height:64px;resize:vertical}
   const KEY_EVENTS = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
   for (const t of [...POINTER_EVENTS, 'focusin', 'focusout', ...KEY_EVENTS])
     host.addEventListener(t, e => e.stopPropagation(), { passive: true });
+  // Nor may a button take the focus from a menu that closes without it. Text boxes need it.
+  root.addEventListener('mousedown', e => {
+    const target = /** @type {Element} */ (e.target);
+    if (!root.activeElement && target.closest('button')) e.preventDefault();
+  });
   // Inside the panel, Ctrl+S or Cmd+S saves the spec instead of the page.
   host.addEventListener('keydown', e => {
     // The browser would close the modal dialog that contains the panel.

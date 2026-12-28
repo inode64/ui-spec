@@ -25,6 +25,8 @@
 - Select disabled controls with a click or a tap.
 - Keep clicks, keys, focus and pasted text of the panel away from the page. They no longer close
   its menus and dialogs, and a dialog that holds the focus lets you type in the panel.
+- Leave the focus in the page when you click a button of the panel, so that a menu that closes without
+  the focus stays open while you select one of its elements.
 - Keep the panel usable while a modal dialog of the page is open, to annotate its contents.
 - Stop a middle click from opening a link while you select an element.
 - Return to the page when a router such as Turbo replaces its body.

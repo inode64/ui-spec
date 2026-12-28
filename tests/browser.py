@@ -735,6 +735,26 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
 
+    def test_a_menu_that_closes_without_the_focus_can_be_annotated(self):
+        p = self.open()
+        p.evaluate("""() => {
+            UISpec.close();
+            const menu = document.createElement('div');
+            menu.id = 'menu';
+            menu.innerHTML = '<button id="refund">Refund</button>';
+            menu.addEventListener('focusout', e => { menu.hidden = !menu.contains(e.relatedTarget); });
+            document.querySelector('#checkout').prepend(menu);
+        }""")
+        p.focus("#refund")
+        p.click(".fab")
+        p.click("[data-act=export]")
+        p.click("[data-act=mclose]")
+        self.inspect(p, "#refund")
+        expect(p.locator(".es")).to_have_text("#refund")
+        expect(p.locator("#menu")).to_be_visible()
+        p.fill("[data-f=description]", "Ask first")
+        expect(p.locator("#menu")).to_be_hidden()
+
     def test_a_modal_dialog_of_the_page_can_be_annotated(self):
         p = self.open()
         p.evaluate("""() => {
