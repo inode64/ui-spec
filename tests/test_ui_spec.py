@@ -29,6 +29,11 @@ CART = "/ui-spec?page=/cart"
 JSON_TYPE = "application/json"
 
 
+def encode(spec):
+    """Lay out a document as the server saves it."""
+    return uispec.to_yaml(uispec.normalize(spec))
+
+
 def revised(url, saved):
     """Address the revision that an earlier read or save returned."""
     return f"{url}&revision={saved['revision']}"
@@ -77,7 +82,7 @@ class Format(unittest.TestCase):
     def test_round_trip_keeps_the_file_order(self):
         devices = {"mobile": "Stacked", "touch": "Opens on tap", "print": "Hidden"}
         data = sample(rules=["hide if value(count) is 0"], devices=devices, description="Title", view="#tab-a")
-        text = uispec.encode(data)
+        text = encode(data)
         self.assertTrue(text.startswith(uispec.HEADER))
         self.assertEqual(uispec.parse_yaml(text), uispec.normalize(data))
         keys = ["selector:", "view:", "label:", "description:", "devices:", "rules:", "chat:"]
@@ -88,7 +93,7 @@ class Format(unittest.TestCase):
         texts = ["tab\tinside", "next\x85line", "separator\u2028line", "delete\x7f", "\ufeffmark", "two\nlines\n"]
         data = sample(chat=texts)
         data["elements"]["next\x85key"] = {"selector": "#a"}
-        self.assertEqual(uispec.parse_yaml(uispec.encode(data)), uispec.normalize(data))
+        self.assertEqual(uispec.parse_yaml(encode(data)), uispec.normalize(data))
 
     def test_keys_sort_naturally_even_when_a_digit_is_not_a_number(self):
         data = sample()
@@ -102,7 +107,7 @@ class Format(unittest.TestCase):
             "breakpoints": {"tablet": 620, "desktop": 960},
         }
         data = sample(before=before, description="New", devices={"mobile": "Centered", "tablet": "Full width"})
-        self.assertEqual(uispec.parse_yaml(uispec.encode(data)), data)
+        self.assertEqual(uispec.parse_yaml(encode(data)), data)
         for invalid in (
             {},
             None,
@@ -122,7 +127,7 @@ class Format(unittest.TestCase):
                 uispec.normalize(sample(before=invalid))
 
     def test_text_stays_text_as_in_yaml_1_2(self):
-        text = uispec.encode(sample())
+        text = encode(sample())
         text = text.replace("label: Cart title", "label: no").replace("- Show the count", "- 10:30")
         element = uispec.parse_yaml(text)["elements"]["cart-title"]
         self.assertEqual(element["label"], "no")
@@ -135,7 +140,7 @@ class Format(unittest.TestCase):
             for widths in ({}, {"breakpoints": limits}):
                 with self.subTest(page=page, widths=widths):
                     doc = {"version": 1, "page": page, **widths, "elements": elements}
-                    self.assertEqual(uispec.parse_yaml(uispec.encode(doc)), doc)
+                    self.assertEqual(uispec.parse_yaml(encode(doc)), doc)
 
     def test_same_breakpoint_validation_on_document_and_element(self):
         for invalid in (
@@ -151,7 +156,7 @@ class Format(unittest.TestCase):
         ):
             for data in ({**sample(), "breakpoints": invalid}, sample(breakpoints=invalid)):
                 with self.subTest(data=data), self.assertRaisesRegex(uispec.SpecError, "breakpoints"):
-                    uispec.encode(data)
+                    encode(data)
 
     def test_optional_fields_keep_order_omit_empty_values_and_reject_wrong_types(self):
         data = sample(view=None, description="", devices={"tablet": "", "print": "Hide"}, rules=[], chat=None)
@@ -159,19 +164,19 @@ class Format(unittest.TestCase):
         self.assertEqual(item, {"selector": "#cart-title", "label": "Cart title", "devices": {"print": "Hide"}})
         for field in ("view", "description", "label", "rules", "chat"):
             with self.subTest(field), self.assertRaisesRegex(uispec.SpecError, f"cart-title[.]{field}"):
-                uispec.encode(sample(**{field: 0}))
+                encode(sample(**{field: 0}))
         with self.assertRaisesRegex(uispec.SpecError, "cart-title[.]devices[.]touch"):
-            uispec.encode(sample(devices={"touch": False}))
+            encode(sample(devices={"touch": False}))
 
     def test_messages_keep_their_field_and_wording(self):
         messages = ["hide if bad", "Mostrar `#Importe` en euros", "show if value(x) is greater than ???"]
         for field in ("rules", "chat"):
             with self.subTest(field=field):
                 data = sample(**{field: messages})
-                self.assertEqual(uispec.parse_yaml(uispec.encode(data)), data)
+                self.assertEqual(uispec.parse_yaml(encode(data)), data)
 
     def test_invalid_specs(self):
-        valid = uispec.encode(sample())
+        valid = encode(sample())
         cases = {
             "unknown field": valid.replace("label:", "lable:"),
             "version must be 1": valid.replace("version: 1", f"version: {uispec.VERSION + 1}"),
@@ -426,7 +431,7 @@ class Server(unittest.TestCase):
             self.assertIn("too many YAML nodes", error["error"])
             self.assertEqual(self.request("GET", CART)[1], saved)
             with self.assertRaisesRegex(uispec.SpecError, "too many YAML nodes"):
-                uispec.encode(data)
+                encode(data)
 
     def test_refuses_a_large_body(self):
         response, payload = self.request("POST", CART, "x" * (uispec.BODY_LIMIT + 1))
@@ -440,7 +445,7 @@ class Check(unittest.TestCase):
             for directory in (Path("examples/pending"), Path()):
                 directory.mkdir(parents=True, exist_ok=True)
                 path = directory / "cart.yaml"
-                path.write_text(uispec.encode(sample()))
+                path.write_text(encode(sample()))
                 for command in (["check", "--json"], ["prompt", "--page", "/cart"], ["clean", "--chat", "--dry-run"]):
                     with (
                         self.subTest(directory=directory, command=command),
@@ -486,7 +491,7 @@ class Check(unittest.TestCase):
                 self.assertEqual(uispec.parse_yaml(quoted)["elements"]["pay"][field], ["null"])
 
     def test_valid_specs_list_pending_chat(self):
-        code, output = self.run_check({"cart.yaml": uispec.encode(sample(rules=["hide if value(n) is 0"]))})
+        code, output = self.run_check({"cart.yaml": encode(sample(rules=["hide if value(n) is 0"]))})
         self.assertEqual(code, 0, output)
         self.assertIn("1 permanent rules", output)
         self.assertIn("chat: cart-title: Show the count", output)
@@ -501,8 +506,8 @@ class Check(unittest.TestCase):
             devices={"print": "Hidden"},
             breakpoints={"tablet": 650, "desktop": 900},
         )
-        text = uispec.encode(data)
-        files = {"@global.yaml": text, "empty.yaml": uispec.encode(sample("/empty", chat=[]))}
+        text = encode(data)
+        files = {"@global.yaml": text, "empty.yaml": encode(sample("/empty", chat=[]))}
         code, output = self.run_check(files, "--json", "--pending")
         report = json.loads(output)
         self.assertEqual((code, report["version"], report["ok"]), (0, 1, True))
@@ -534,9 +539,9 @@ class Check(unittest.TestCase):
     def test_json_keeps_diagnostics_and_valid_tasks_separate(self):
         files = {
             "bad.yaml": "version: [",
-            "cart.yaml": uispec.encode(sample(chat=[], rules=["Keep me"], selector="li:nth-child(2)")),
-            "other.yaml": uispec.encode(sample()),
-            "valid.yaml": uispec.encode(sample("/valid")),
+            "cart.yaml": encode(sample(chat=[], rules=["Keep me"], selector="li:nth-child(2)")),
+            "other.yaml": encode(sample()),
+            "valid.yaml": encode(sample("/valid")),
         }
         code, output = self.run_check(files, "--pending", "--json")
         report = json.loads(output)
@@ -553,9 +558,9 @@ class Check(unittest.TestCase):
 
     def test_pending_reports_scope_selector_and_view_without_empty_summaries(self):
         files = {
-            "@global.yaml": uispec.encode(sample("@global", chat=["Shared task"])),
-            "cart.yaml": uispec.encode(sample(view="#filters", chat=["First", "Second"])),
-            "about.yaml": uispec.encode(sample("/about", chat=[])),
+            "@global.yaml": encode(sample("@global", chat=["Shared task"])),
+            "cart.yaml": encode(sample(view="#filters", chat=["First", "Second"])),
+            "about.yaml": encode(sample("/about", chat=[])),
         }
         code, output = self.run_check(files, "--pending")
         self.assertEqual(code, 0, output)
@@ -571,7 +576,7 @@ class Check(unittest.TestCase):
     def test_pending_lists_saved_changes_without_chat_and_clears_after_verification(self):
         before = {"devices": {"print": "Visible", "mobile": "Left", "tablet": None}}
         data = sample(chat=[], before=before, devices={"mobile": "Centered", "tablet": "Wide"}, view="#filters")
-        files = {"cart.yaml": uispec.encode(data)}
+        files = {"cart.yaml": encode(data)}
         code, output = self.run_check(files, "--pending")
         self.assertEqual(code, 0, output)
         prefix = "ui-spec/cart.yaml [/cart] cart-title (#cart-title in #filters): change "
@@ -585,13 +590,13 @@ class Check(unittest.TestCase):
         )
         self.assertIn("0 pending chat items, 3 pending changes", self.run_check(files)[1])
         del data["elements"]["cart-title"]["before"]
-        self.assertEqual(self.run_check({"cart.yaml": uispec.encode(data)}, "--pending"), (0, ""))
+        self.assertEqual(self.run_check({"cart.yaml": encode(data)}, "--pending"), (0, ""))
 
     def test_pending_prints_a_selector_key_once_per_task_or_warning(self):
         selector = "#summary > div:nth-of-type(4)"
         data = sample(selector=selector, view="#summary")
         data["elements"] = {selector: data["elements"]["cart-title"]}
-        code, output = self.run_check({"cart.yaml": uispec.encode(data)}, "--pending")
+        code, output = self.run_check({"cart.yaml": encode(data)}, "--pending")
         self.assertEqual(code, 0, output)
         warning, task = output.splitlines()
         self.assertIn("positional selector", warning)
@@ -599,10 +604,10 @@ class Check(unittest.TestCase):
         self.assertEqual(task, f"ui-spec/cart.yaml [/cart] {selector} (in #summary): Show the count")
 
     def test_pending_preserves_diagnostics_even_without_tasks(self):
-        clean = {"cart.yaml": uispec.encode(sample(chat=[]))}
+        clean = {"cart.yaml": encode(sample(chat=[]))}
         self.assertEqual(self.run_check(clean, "--pending"), (0, ""))
         data = sample(chat=[], selector="main > button:nth-of-type(2)", rules=["hide if the cart is empty"])
-        files = {"cart.yaml": uispec.encode(data), "a.yaml": "version: ["}
+        files = {"cart.yaml": encode(data), "a.yaml": "version: ["}
         code, output = self.run_check(files, "--pending")
         self.assertEqual(code, 1)
         self.assertIn("error: ui-spec/a.yaml:", output)
@@ -611,8 +616,8 @@ class Check(unittest.TestCase):
 
     def test_reports_problems(self):
         cases = {
-            "belongs in cart.yaml": {"other.yaml": uispec.encode(sample())},
-            "unknown field": {"cart.yaml": uispec.encode(sample()).replace("label:", "lable:")},
+            "belongs in cart.yaml": {"other.yaml": encode(sample())},
+            "unknown field": {"cart.yaml": encode(sample()).replace("label:", "lable:")},
             "larger than 1 MiB": {"cart.yaml": "x" * (uispec.BODY_LIMIT + 1)},
         }
         for message, files in cases.items():
@@ -649,8 +654,8 @@ class Check(unittest.TestCase):
         code, output = self.run_check(
             {
                 "a.yaml": "version: [",
-                "cart.yaml": uispec.encode(data),
-                "z.yaml": uispec.encode(sample("/z")),
+                "cart.yaml": encode(data),
+                "z.yaml": encode(sample("/z")),
             }
         )
         self.assertEqual(code, 1)
@@ -660,13 +665,13 @@ class Check(unittest.TestCase):
 
     def test_warns_about_positional_selectors(self):
         data = sample(selector="main > button:nth-of-type(2)", rules=["hide if value(n) is 0"])
-        code, output = self.run_check({"cart.yaml": uispec.encode(data)})
+        code, output = self.run_check({"cart.yaml": encode(data)})
         self.assertEqual(code, 0, output)
         self.assertIn("warning", output)
 
     def test_attribute_selector_without_id_is_not_reported_as_positional(self):
         data = sample(selector='form[action="/cart"] button[type="submit"]')
-        code, output = self.run_check({"cart.yaml": uispec.encode(data)}, "--pending")
+        code, output = self.run_check({"cart.yaml": encode(data)}, "--pending")
         self.assertEqual(code, 0, output)
         self.assertIn("warning:", output)
         self.assertIn("id or data-ui-id", output)
@@ -701,19 +706,19 @@ class Prompt(unittest.TestCase):
 
     def test_prompt_rejects_missing_invalid_and_colliding_pages_before_printing(self):
         self.assertIn("file not found", self.render("/cart", 1))
-        self.cart.write_text(uispec.encode(sample("/cart/")))
+        self.cart.write_text(encode(sample("/cart/")))
         self.assertIn("file belongs to /cart/", self.render("/cart", 1))
-        self.cart.write_text(uispec.encode(sample()))
+        self.cart.write_text(encode(sample()))
         self.shared.write_text("version: [")
         self.assertIn("invalid YAML", self.render("/cart", 1))
-        self.shared.write_text(uispec.encode(sample("@global")))
+        self.shared.write_text(encode(sample("@global")))
         self.cart.write_text("version: [")
         self.assertIn("invalid YAML", self.render("/cart", 1))
         self.assertEqual(self.render("@global").count("- [ ] Show the count"), 1)
 
     def test_compact_only_shortens_the_instructions(self):
-        self.shared.write_text(uispec.encode(sample("@global", chat=[], rules=["Keep the title"])))
-        self.cart.write_text(uispec.encode(sample(chat=["Count\n- [ ] example"], before={"description": "Title"})))
+        self.shared.write_text(encode(sample("@global", chat=[], rules=["Keep the title"])))
+        self.cart.write_text(encode(sample(chat=["Count\n- [ ] example"], before={"description": "Title"})))
         full, body = self.render("/cart").split("\n## ", 1)
         compact, same_body = self.render("/cart", compact=True).split("\n## ", 1)
         self.assertEqual(body, same_body)
@@ -723,7 +728,7 @@ class Prompt(unittest.TestCase):
         self.assertIn("ui-spec skill", compact)
         self.assertEqual(compact.splitlines()[:3], full.splitlines()[:3])
         self.assertEqual(self.render("@global"), self.render("@global", compact=True))
-        self.shared.write_text(uispec.encode(sample("@global")))
+        self.shared.write_text(encode(sample("@global")))
         project = self.render("@global", compact=True)
         self.assertIn("- [ ] Show the count", project)
         self.assertNotIn("cart.yaml", project)
@@ -736,7 +741,7 @@ class Prompt(unittest.TestCase):
             before={"description": "Was here", "devices": {"mobile": None}},
             devices={"mobile": "Wide"},
         )
-        original = uispec.encode(data)
+        original = encode(data)
         self.cart.write_text(original)
         output = self.render("/cart")
         self.assertEqual(sum(line.startswith("- [ ] ") for line in output.splitlines()), 4)
@@ -747,7 +752,7 @@ class Prompt(unittest.TestCase):
         self.assertIn('Apply devices.mobile: null → "Wide"', output)
         self.assertEqual(self.cart.read_text(), original)
         self.assertFalse(self.shared.exists())
-        self.cart.write_text(uispec.encode(sample(chat=[], rules=["Keep the label"])))
+        self.cart.write_text(encode(sample(chat=[], rules=["Keep the label"])))
         self.assertIn("No pending tasks", self.render("/cart"))
 
 
@@ -764,7 +769,7 @@ class Clean(unittest.TestCase):
             chat=["One", "Two", "One"],
         )
         self.data["elements"]["other"] = {"selector": "#other", "chat": ["Another"], "before": {"description": "Old"}}
-        self.path.write_text(uispec.encode(self.data))
+        self.path.write_text(encode(self.data))
         self.scope = ["--page", "/cart", "--element", "cart-title"]
 
     def command(self, name, *options, status=0):
@@ -792,7 +797,7 @@ class Clean(unittest.TestCase):
     def test_reordered_messages_cannot_be_cleared_using_an_old_revision(self):
         old = self.revision()
         self.data["elements"]["cart-title"]["chat"].insert(0, "New request")
-        self.path.write_text(uispec.encode(self.data))
+        self.path.write_text(encode(self.data))
         newer = self.path.read_bytes()
         for options in ([], ["--dry-run"]):
             output = self.command("clean", *self.scope, "--revision", old, "--message", "1", *options, status=1)
@@ -828,7 +833,7 @@ class Clean(unittest.TestCase):
 
     def test_default_chat_and_all_preserve_permanent_fields(self):
         shared = self.folder / "@global.yaml"
-        shared.write_text(uispec.encode(sample("@global", before={"description": "Previous"})))
+        shared.write_text(encode(sample("@global", before={"description": "Previous"})))
         self.command("clean", "--page", "@global", "--revision", self.revision(shared), "--chat")
         self.assertEqual(
             uispec.parse_yaml(shared.read_text()),
@@ -872,7 +877,7 @@ class Clean(unittest.TestCase):
 
     def test_busy_last_file_prevents_all_replacements_and_preserves_its_lock(self):
         last = self.folder / "z.yaml"
-        last.write_text(uispec.encode(sample("/z")))
+        last.write_text(encode(sample("/z")))
         lock = last.with_suffix(".yaml.lock")
         lock.write_text("Another writer")
         original = {p: p.read_bytes() for p in self.folder.iterdir()}
@@ -884,9 +889,9 @@ class Clean(unittest.TestCase):
 
     def test_last_file_changed_during_planning_prevents_all_replacements(self):
         last = self.folder / "z.yaml"
-        last.write_text(uispec.encode(sample("/z")))
+        last.write_text(encode(sample("/z")))
         original = self.path.read_bytes()
-        updated = uispec.encode(sample("/z", chat=["Updated request"]))
+        updated = encode(sample("/z", chat=["Updated request"]))
         plan = uispec.plan_cleanup
 
         def edit_after_read(path, args):
@@ -952,7 +957,7 @@ class OpenBrowser(unittest.TestCase):
             args = argparse.Namespace(url=ALLOWED, dev=False, panel=None, exclude=[])
             config = Path("ui-spec.config.yaml")
             document = Path("cart.yaml")
-            for path, data in ((config, b"version: 1"), (document, uispec.encode(sample()).encode())):
+            for path, data in ((config, b"version: 1"), (document, encode(sample()).encode())):
                 path.write_bytes((data + b"\n#").ljust(uispec.BODY_LIMIT, b"x"))
             self.assertEqual(uispec.browser_settings(args)[0], ALLOWED)
             self.assertEqual(uispec.read_file(document)[0]["page"], "/cart")
@@ -1017,7 +1022,7 @@ class ApplicationRoot(unittest.TestCase):
     def test_root_selects_the_application_from_another_directory(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
             Path("app/ui-spec").mkdir(parents=True)
-            Path("app/ui-spec/cart.yaml").write_text(uispec.encode(sample()))
+            Path("app/ui-spec/cart.yaml").write_text(encode(sample()))
             Path("elsewhere").mkdir()
             for command in (["check", "--pending"], ["prompt", "--page", "/cart"], ["clean", "--chat", "--dry-run"]):
                 with (

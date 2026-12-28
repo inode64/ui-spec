@@ -29,7 +29,7 @@ def read_spec(path):
 
 
 def write_spec(path, doc):
-    path.write_text(ui.encode(doc))
+    path.write_text(ui.to_yaml(ui.normalize(doc)))
 
 
 class Overlay(unittest.TestCase):

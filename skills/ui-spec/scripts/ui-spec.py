@@ -368,17 +368,13 @@ def _node_count(value: object) -> int:
     return 1 + sum(_node_count(item) for item in value)
 
 
-def _dump_yaml(spec: Spec) -> str:
+def to_yaml(spec: Spec) -> str:
     if _node_count(spec) > NODE_LIMIT:
         raise SpecError(NODE_LIMIT_ERROR)
     body = yaml.dump(
         spec, Dumper=SpecDumper, sort_keys=False, allow_unicode=True, width=108, default_flow_style=False, indent=2
     )
     return HEADER + body
-
-
-def encode(spec: object) -> str:
-    return _dump_yaml(normalize(spec))
 
 
 def positional(selector: str) -> bool:
@@ -641,7 +637,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             spec = normalize(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_mapping))
             if spec["page"] != page:
                 raise SpecError("the spec describes another page")
-            data = _dump_yaml(spec).encode("utf-8")
+            data = to_yaml(spec).encode("utf-8")
         except INVALID as err:
             return self.fail(HTTPStatus.BAD_REQUEST, str(err))
         if len(data) > BODY_LIMIT:
@@ -1255,7 +1251,7 @@ def plan_cleanup(path: Path, args: argparse.Namespace) -> Plan | None:
         raise SpecError(f"unknown element {args.element!r}")
     if not removed:
         return None
-    data = _dump_yaml(spec).encode()
+    data = to_yaml(spec).encode()
     if len(data) > BODY_LIMIT:
         raise SpecError(too_large("the resulting YAML"))
     return page, revision, data, removed
