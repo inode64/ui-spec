@@ -733,6 +733,20 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
 
+    def test_saved_paths_do_not_count_the_inspector(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.style = 'position: fixed; left: 40px; bottom: 40px';
+            toast.textContent = 'Saved';
+            document.body.append(toast);
+        }""")
+        self.inspect(p, ".toast")
+        selector = p.locator(".es").inner_text()
+        p.evaluate("document.getElementById('uispec-host').remove()")
+        expect(p.locator(selector)).to_have_class("toast")
+
     def test_inspector_returns_after_the_page_replaces_its_body(self):
         p = self.open()
         p.click("[data-k=pay]")

@@ -880,7 +880,8 @@ textarea{min-height:64px;resize:vertical}
 .mst{font-size:12px;color:var(--mute);align-self:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
 
-  const host = document.createElement('div');
+  // A div would count in the :nth-of-type of the selectors saved for the elements that the page adds after it.
+  const host = document.createElement('uispec-host');
   host.id = 'uispec-host';
   host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646';
   // A content security policy that allows the script still blocks a style element.

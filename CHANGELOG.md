@@ -28,6 +28,8 @@
 - Stop a middle click from opening a link while you select an element.
 - Return to the page when a router such as Turbo replaces its body.
 - Leave the inspector out of the printed page.
+- Leave the inspector out of the saved paths. An element that the page added to the end of its body, such
+  as a notification, got a path that matched nothing without the inspector.
 - Save the edits that a reload kept after an earlier failed read.
 
 ### Fixed in the commands
