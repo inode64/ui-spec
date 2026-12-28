@@ -126,6 +126,9 @@ Several routes can share a page, and one route can contain several views.
   for `data-ui-view`. The inspector resolves the selector inside that view. If the view is
   missing, a matching control in another view keeps its own annotations.
   See the [tabbed demo](../demo/tabs.html).
+- **Menus and dialogs.** Open the menu or dialog first and then choose **Select element**. Clicks and
+  keys in the panel do not reach the page, so it usually stays open. One that closes when it loses the
+  focus still closes.
 - **Modal dialogs.** While a native `<dialog>` opened with `showModal()` is on screen, the browser
   blocks everything outside it, including the panel. To annotate its contents, open it with `show()`
   from the browser console.
