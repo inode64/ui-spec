@@ -1498,15 +1498,15 @@ textarea{min-height:64px;resize:vertical}
     // Let the browser scroll or synthesize the click that selects the tapped element.
     if (!e.type.startsWith('touch') && !(e.type.startsWith('pointer') && e.pointerType === 'touch')) e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.type !== 'pointerup' || e.button !== 0) return;
     const t = targetOf(e);
-    if (t?.closest(NO_CLICK)) choose(t);
+    if (t && (e.type === 'click' || (e.type === 'pointerup' && e.button === 0 && t.closest(NO_CLICK)))) choose(t);
   };
   const POINTER_EVENTS = [
     'pointerdown',
     'mousedown',
     'pointerup',
     'mouseup',
+    'click',
     'auxclick',
     'dblclick',
     'contextmenu',
@@ -1515,16 +1515,6 @@ textarea{min-height:64px;resize:vertical}
     'touchend'
   ];
   for (const t of POINTER_EVENTS) addEventListener(t, block, { capture: true, passive: false });
-  addEventListener(
-    'click',
-    e => {
-      if (!mode || fromOverlay(e)) return;
-      block(e);
-      const t = targetOf(e);
-      if (t) choose(t);
-    },
-    true
-  );
   addEventListener(
     'mousemove',
     e => {
@@ -1902,7 +1892,7 @@ textarea{min-height:64px;resize:vertical}
   });
   // Using the panel must not trigger the shortcuts of the page, close its menus or let a dialog take the focus back.
   const KEY_EVENTS = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
-  for (const t of [...POINTER_EVENTS, 'click', 'focusin', 'focusout', ...KEY_EVENTS])
+  for (const t of [...POINTER_EVENTS, 'focusin', 'focusout', ...KEY_EVENTS])
     host.addEventListener(t, e => e.stopPropagation(), { passive: true });
   // Inside the panel, Ctrl+S or Cmd+S saves the spec instead of the page.
   host.addEventListener('keydown', e => {
