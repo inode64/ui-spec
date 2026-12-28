@@ -110,12 +110,16 @@ class Overlay(unittest.TestCase):
             value: {writeText: async text => { window.copied = text; }}
         })""")
 
-    def test_module_initialization_uses_one_panel_and_waits_for_both_documents(self):
-        p = self.new_page()
+    def publish_module(self):
+        """Serve the npm entry point at the path that it has in the package, next to the demo."""
         for path in ("src/index.js", "skills/ui-spec/scripts/ui-spec-overlay.js"):
             target = self.site / path
             target.parent.mkdir(parents=True)
             shutil.copyfile(ROOT / path, target)
+
+    def test_module_initialization_uses_one_panel_and_waits_for_both_documents(self):
+        p = self.new_page()
+        self.publish_module()
         p.goto(self.base + "/")
         result = p.evaluate(
             """async endpoint => {
@@ -139,10 +143,7 @@ class Overlay(unittest.TestCase):
 
     def test_module_initialization_can_be_retried_after_a_failed_download(self):
         p = self.new_page()
-        for path in ("src/index.js", "skills/ui-spec/scripts/ui-spec-overlay.js"):
-            target = self.site / path
-            target.parent.mkdir(parents=True)
-            shutil.copyfile(ROOT / path, target)
+        self.publish_module()
         p.route("**/ui-spec-overlay.js", lambda route: route.abort(), times=1)
         p.goto(self.base + "/")
         attempts = p.evaluate("""async () => {

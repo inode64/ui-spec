@@ -55,6 +55,14 @@ def sample(page="/cart", **element):
     }
 
 
+def usage_error(case, *arguments):
+    """Return what the command writes when it rejects its arguments before starting."""
+    with contextlib.redirect_stderr(io.StringIO()) as errors, case.assertRaises(SystemExit) as result:
+        uispec.main(arguments)
+    case.assertEqual(result.exception.code, 2)
+    return errors.getvalue()
+
+
 def restore_signals(case):
     for stop in uispec.STOP_SIGNALS:
         case.addCleanup(signal.signal, stop, signal.getsignal(stop))
@@ -806,14 +814,8 @@ class Prompt(unittest.TestCase):
     def test_a_page_outside_unicode_is_a_usage_error(self):
         # Python keeps the bytes of an argument that is not UTF-8 as half surrogate pairs.
         for command in ("prompt", "clean"):
-            with (
-                self.subTest(command=command),
-                contextlib.redirect_stderr(io.StringIO()) as errors,
-                self.assertRaises(SystemExit) as result,
-            ):
-                uispec.main([command, "--page", "/caf\udce9"])
-            self.assertEqual(result.exception.code, 2)
-            self.assertIn("page must be", errors.getvalue())
+            with self.subTest(command=command):
+                self.assertIn("page must be", usage_error(self, command, "--page", "/caf\udce9"))
 
     def test_compact_only_shortens_the_instructions(self):
         self.shared.write_text(encode(sample("@global", chat=[], rules=["Keep the title"])))
@@ -886,10 +888,8 @@ class Clean(unittest.TestCase):
         for options in ([], ["--chat"], ["--all"], ["--field", "devices.mobile"], ["--message", "1"]):
             with self.subTest(options=options):
                 self.assertIn("Would clear", self.command("clean", *self.scope, *options, "--dry-run"))
-                with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as failure:
-                    uispec.main(["clean", "--dir", str(self.folder), *self.scope, *options])
-                self.assertEqual(failure.exception.code, 2)
-                self.assertIn("--revision", errors.getvalue())
+                error = usage_error(self, "clean", "--dir", str(self.folder), *self.scope, *options)
+                self.assertIn("requires --revision", error)
                 self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(list(self.folder.iterdir()), [self.path])
 
@@ -1027,15 +1027,13 @@ class Clean(unittest.TestCase):
             [*self.scope, "--message", "0"],
         ):
             self.command("clean", *options, "--revision", self.revision(), status=1)
-        with contextlib.redirect_stderr(io.StringIO()):
-            for options in (
-                ["--message", "1"],
-                ["--revision", "bad"],
-                ["--all", "--field", "description"],
-                ["--field", "rules"],
-            ):
-                with self.assertRaises(SystemExit):
-                    uispec.main(["clean", "--dir", str(self.folder), *options])
+        for options in (
+            ["--message", "1"],
+            ["--revision", "bad"],
+            ["--all", "--field", "description"],
+            ["--field", "rules"],
+        ):
+            usage_error(self, "clean", "--dir", str(self.folder), *options)
         (self.folder / "z.yaml").write_text("version: [")
         self.command("clean", "--all", status=1)
         self.assertEqual(self.path.read_bytes(), original)
@@ -1226,14 +1224,8 @@ class ApplicationRoot(unittest.TestCase):
         server.assert_not_called()
 
     def test_a_missing_root_is_a_usage_error(self):
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            contextlib.redirect_stderr(io.StringIO()) as errors,
-            self.assertRaises(SystemExit) as result,
-        ):
-            uispec.main(["check", "--root", str(Path(tmp) / "missing")])
-        self.assertEqual(result.exception.code, 2)
-        self.assertIn("argument --root", errors.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("argument --root", usage_error(self, "check", "--root", str(Path(tmp) / "missing")))
 
     def test_a_dir_that_is_not_a_directory_stops_before_any_server(self):
         # Like ./ui-spec in the folder that holds the launcher installed under that name.
@@ -1244,14 +1236,8 @@ class ApplicationRoot(unittest.TestCase):
         ):
             Path("ui-spec").write_text("")
             for command in (["open", ALLOWED], ["serve"]):
-                with (
-                    self.subTest(command=command),
-                    contextlib.redirect_stderr(io.StringIO()) as errors,
-                    self.assertRaises(SystemExit) as result,
-                ):
-                    uispec.main(command)
-                self.assertEqual(result.exception.code, 2)
-                self.assertIn("ui-spec is not a directory", errors.getvalue())
+                with self.subTest(command=command):
+                    self.assertIn("ui-spec is not a directory", usage_error(self, *command))
         server.assert_not_called()
 
 
@@ -1265,9 +1251,8 @@ class Serve(unittest.TestCase):
     @mock.patch.object(uispec, "serve")
     def test_invalid_origins_fail_before_starting_the_server(self, serve):
         for origin in ("https://shop.example:70000", "https://[invalid", "https://user@shop.example:443"):
-            with self.subTest(origin=origin), self.assertRaises(SystemExit) as result:
-                self.serve("--origin", origin)
-            self.assertEqual(result.exception.code, 2)
+            with self.subTest(origin=origin):
+                self.assertIn("argument --origin", usage_error(self, "serve", "--origin", origin))
         serve.assert_not_called()
 
     def test_reports_a_port_outside_the_valid_range(self):
