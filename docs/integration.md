@@ -51,9 +51,11 @@ For frequent use across a team, add the tag printed by `npx ui-spec serve` to th
 ```
 
 If the application sets a CSP, its development policy must allow `http://127.0.0.1:4790` in
-`script-src` and `connect-src`. For parameterized routes, set
-`window.UISpecConfig = { page: '/bookings/:id' }` before the tag so all booking detail pages
-share one document.
+`script-src` and `connect-src`. The panel needs nothing in `style-src`. A policy with
+`require-trusted-types-for 'script'` stops the inspector, so leave that directive out in development.
+
+For parameterized routes, set `window.UISpecConfig = { page: '/bookings/:id' }` before the tag so all
+booking detail pages share one document.
 
 - Alt+Shift+S works after each reload on any page with the tag. Team members need no browser setup.
 - The development policy can differ from the production policy. You can also configure page names and
