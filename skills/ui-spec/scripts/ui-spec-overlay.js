@@ -327,8 +327,9 @@
       PLAIN.test(s) &&
       s.search(CONTROL) < 0 &&
       !/\s$/.test(s) &&
-      !/^(true|false|null|yes|no|on|off|y|n|~)$/i.test(s) &&
-      Number.isNaN(Number(s))
+      // YAML 1.1 readers also turn these words, a date and the digit groups of 1_000 into something else.
+      !/^(true|false|null|yes|no|on|off|y|n|~|\d{4}-\d\d-\d\d)$/i.test(s) &&
+      Number.isNaN(Number(s.replaceAll('_', '')))
     )
       return s;
     return JSON.stringify(s).replace(CONTROL, escapeControl);
@@ -1551,7 +1552,9 @@ textarea{min-height:64px;resize:vertical}
     // A saved key can be unrelated to the DOM id, even when another entry uses that id as its key.
     const matches = key => find(elements[key]) === el;
     let k =
-      keys.find(key => elements[key].view === container && elements[key].selector === selector && matches(key)) ??
+      keys.find(
+        key => elements[key].view === (container ?? '') && elements[key].selector === selector && matches(key)
+      ) ??
       keys.find(key => elements[key].selector === selector && matches(key)) ??
       keys.find(matches);
     if (k === undefined) {

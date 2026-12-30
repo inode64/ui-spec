@@ -21,6 +21,27 @@ test('missing Python reports an actionable error', () => {
   assert.match(result.stderr, /UI_SPEC_PYTHON/);
 });
 
+test('a signal that only reaches the launcher also stops the server', { timeout: 20000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-spec-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
+    // A group of its own lets the test stop a server that outlives the launcher.
+    const child = spawn(process.execPath, ['src/cli.js', 'serve', '--port', '0', '--root', dir], { detached: true });
+    const [line] = await once(child.stdout, 'data');
+    const url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
+    // The server prints its address before it handles signals, and answers once it does.
+    assert.equal((await fetch(url)).status, 200);
+    child.kill(signal);
+    const exit = await once(child, 'exit');
+    try {
+      assert.deepEqual(exit, [0, null], signal);
+      await assert.rejects(fetch(url), signal);
+    } finally {
+      if (exit[1]) process.kill(-child.pid, 'SIGKILL');
+    }
+  }
+});
+
 test('the installed tarball includes a standalone skill and resolves the caller’s project', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ui spec '));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

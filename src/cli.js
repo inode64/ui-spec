@@ -37,7 +37,7 @@ function launch(args) {
   });
 
   // A shell reports a process ended by a signal as 128 plus the signal number.
-  const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143 };
+  const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
   for (const signal of Object.keys(SIGNAL_EXIT)) {
     process.on(signal, () => child.kill(signal));
   }

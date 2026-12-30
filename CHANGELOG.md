@@ -43,6 +43,8 @@
 - Leave the inspector out of the saved paths. An element that the page added to the end of its body, such
   as a notification, got a path that matched nothing without the inspector.
 - Save the edits that a reload kept after an earlier failed read.
+- Quote dates and numbers such as `1_000` in the exported YAML, so that YAML 1.1 readers keep them as text.
+- Open the entry saved without a view when another one names a container of the same element by hand.
 
 ### Fixed in the commands
 
@@ -62,6 +64,8 @@
   the other commands without a traceback.
 - Finish the save in progress when a signal stops `serve` or `open`, and the whole batch when it reaches
   `clean`. The lock files they left behind refused every later save of the same page.
+- Stop the server or the browser when a terminal hangup only reaches the Node.js launcher. The Python
+  process stayed behind and kept the port.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 
 ## 1.0.0

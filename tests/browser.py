@@ -291,6 +291,15 @@ class Overlay(unittest.TestCase):
         p.click("text=Second")
         expect(p.locator("[data-b=chat]")).to_have_value("`body > main > p:nth-of-type(2) > b` ")
 
+    def test_selection_prefers_the_entry_saved_without_a_view(self):
+        elements = {
+            "wide": {"selector": "#pay", "view": "body", "description": "Written by hand"},
+            "pay": {"selector": "#pay", "description": "Saved by the inspector"},
+        }
+        p = self.open("/", config={"seed": {"elements": elements}})
+        self.inspect(p, "#pay")
+        expect(p.locator("[data-f=description]")).to_have_value("Saved by the inspector")
+
     def test_repeated_selectors_stay_in_their_saved_views(self):
         path = self.specs / "tabs_html.yaml"
         data = read_spec(path)
@@ -1175,6 +1184,12 @@ class Overlay(unittest.TestCase):
         p = self.open()
         self.assertEqual(p.evaluate("UISpec.data"), data)
         self.assertEqual(ui.parse_yaml(p.evaluate("UISpec.yaml()")), data)
+
+    def test_exported_yaml_keeps_dates_and_digit_groups_as_text_for_yaml_1_1_readers(self):
+        item = {"selector": "#pay", "label": "2026-12-30", "description": "1_000", "rules": ["1_000.5"]}
+        p = self.open("/", panel=False, config={"seed": {"elements": {"pay": item}}})
+        # The safe loader of PyYAML follows YAML 1.1, unlike the reader of the helper.
+        self.assertEqual(ui.yaml.safe_load(p.evaluate("UISpec.yaml()"))["elements"]["pay"], item)
 
     def test_optional_description_rules_and_element_widths(self):
         path = self.page_file
