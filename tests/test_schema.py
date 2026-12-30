@@ -1,6 +1,7 @@
 """Check the schema against the documents written by the editor."""
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -52,6 +53,15 @@ class Schema(unittest.TestCase):
         self.validator.validate(sample(before=before, devices=dict.fromkeys(uispec.DEVICE_KEYS, "Updated")))
         self.validator.validate(sample(before={"devices": {"mobile": None}, "breakpoints": None}))
         self.validator.validate({"version": 1, "page": "/", "elements": {"x": {"selector": "#x"}}})
+
+    def test_documents_in_the_documentation_follow_the_format(self):
+        example = re.compile(r"^```yaml\n(version: 1\npage: .+?)^```", re.MULTILINE | re.DOTALL)
+        paths = [ROOT / "README.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
+        documents = [(path.name, text) for path in paths for text in example.findall(path.read_text(encoding="utf-8"))]
+        self.assertTrue(documents)
+        for name, text in documents:
+            with self.subTest(name):
+                self.validator.validate(uispec.parse_yaml(text))
 
     def test_isolated_checkout_example_lists_only_the_two_sample_tasks(self):
         path = ROOT / "examples/pending/checkout.yaml"

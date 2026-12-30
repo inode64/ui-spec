@@ -66,8 +66,8 @@
   "scripts": {
     "test": "node --test tests/package.test.js",
     "check": "node src/cli.js check",
-    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && python -IB scripts/sync-overlay.py --check && rumdl check . && shellcheck scripts/*.sh && shfmt -d scripts && sh -n deploy/ui-spec.initd && actionlint && zizmor --offline . && tsc && tsc -p tsconfig.browser.json && mypy",
-    "format": "biome format --write . && ruff format . && rumdl fmt . && shfmt -w scripts",
+    "lint": "biome check --error-on-warnings . && ruff check . && ruff format --check . && python -IB scripts/sync-overlay.py --check && rumdl check . && shellcheck scripts/*.sh && shellcheck --shell=sh --exclude=SC2034 deploy/ui-spec.initd && shfmt -d scripts deploy/ui-spec.initd && sh -n deploy/ui-spec.initd && actionlint && zizmor --offline . && tsc && tsc -p tsconfig.browser.json && mypy",
+    "format": "biome format --write . && ruff format . && rumdl fmt . && shfmt -w scripts deploy/ui-spec.initd",
     "serve": "node src/cli.js serve",
     "demo": "node src/cli.js demo"
   },

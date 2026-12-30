@@ -29,7 +29,7 @@ available ports and exercises the bundled demo at mobile, tablet and desktop wid
 | Python | [Ruff](https://docs.astral.sh/ruff/) | `ruff.toml` |
 | JavaScript, TypeScript, JSON, CSS, HTML and YAML | [Biome](https://biomejs.dev/) | `biome.jsonc` |
 | Markdown | [rumdl](https://rumdl.dev/) | `.rumdl.toml` |
-| Shell | [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh) | `.editorconfig` |
+| Shell, with the OpenRC script | [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh) | `.editorconfig` |
 | GitHub Actions workflows | [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/) | None |
 
 A line holds up to 120 columns. Python uses four spaces and double quotes. JavaScript

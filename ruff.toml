@@ -11,20 +11,26 @@ select = [
     "C4",   # comprehensions
     "C90",  # complexity
     "E",    # pycodestyle errors
+    "ERA",  # commented-out code
+    "EXE",  # shebangs that do not match the file mode
     "F",    # Pyflakes
     "FURB", # modern equivalents
     "I",    # import order
     "ISC",  # strings joined without an operator
     "N",    # naming
     "PERF", # needless work in loops
+    "PGH",  # suppressions that name no rule
     "PIE",  # needless code
     "PL",   # Pylint
     "PTH",  # pathlib instead of os.path
     "RET",  # return statements
+    "RSE",  # needless parentheses when raising
     "RUF",  # Ruff's own rules
     "S",    # security
     "SIM",  # simplifications
+    "SLF",  # private members used from outside
     "SLOT", # subclasses of immutable types without __slots__
+    "T10",  # debugger calls left behind
     "UP",   # idioms of the target Python
     "W",    # pycodestyle warnings
 ]
