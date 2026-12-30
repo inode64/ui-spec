@@ -2,7 +2,8 @@
 
 ## 1.1.0
 
-- Declare Node.js 22 as the oldest supported version in `package.json`.
+- Declare Node.js 22 as the oldest supported version in `package.json`, and the oldest browsers for the
+  inspector in the integration guide.
 - Name the annotated application with `--root PATH` in every Python command. `--dir`,
   `ui-spec.config.yaml` and other relative paths start there.
 - Stop `open` and `serve` before they start when `--dir` exists and is not a directory,
@@ -44,6 +45,7 @@
   as a notification, got a path that matched nothing without the inspector.
 - Save the edits that a reload kept after an earlier failed read.
 - Quote dates and numbers such as `1_000` in the exported YAML, so that YAML 1.1 readers keep them as text.
+- Leave hidden elements without a mark in Chrome 105 to 120 and Firefox 106 to 121.
 - Import a document whose `elements` field is null as one without elements, as the server reads it.
 - Open the entry saved without a view when another one names a container of the same element by hand.
 

@@ -4,6 +4,9 @@ Choose how to load the inspector, where to save documents and how to verify the 
 examples use Chromium and Playwright. The [open command](server.md#open) prepares an extension
 for the selected site on each launch.
 
+The inspector needs Chrome or Edge 105, Firefox 103, Safari 16.4 or a later version. The automated
+tests only run the Chromium version that Playwright installs.
+
 ## Load the inspector
 
 | Method | Project changes | After reload | Strict content security policy (CSP) | Availability |

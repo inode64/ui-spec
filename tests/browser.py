@@ -300,6 +300,41 @@ class Overlay(unittest.TestCase):
         self.inspect(p, "#pay")
         expect(p.locator("[data-f=description]")).to_have_value("Saved by the inspector")
 
+    def test_hidden_elements_have_no_mark_in_the_oldest_supported_browsers(self):
+        hidden = {"display": "none", "visibility": "hidden", "opacity": "0"}
+        elements = {name: {"selector": f"#{name}"} for name in ("shown", *hidden)}
+        for browser, script in {
+            "current": "",
+            # Chrome 105 to 120 and Firefox 106 to 121 ignore the later names of the options.
+            "first options": """() => {
+                const check = Element.prototype.checkVisibility;
+                Element.prototype.checkVisibility = function ({checkOpacity, checkVisibilityCSS}) {
+                    return check.call(this, {checkOpacity, checkVisibilityCSS});
+                };
+            }""",
+            # Firefox 103 to 105 and Safari 16.4 to 17.3.
+            "no method": "() => { delete Element.prototype.checkVisibility; }",
+        }.items():
+            with self.subTest(browser):
+                p = self.new_page()
+                p.goto(self.base + "/")
+                p.evaluate(
+                    """([hidden, seed]) => {
+                        for (const [id, style] of Object.entries({shown: '', ...hidden})) {
+                            const button = document.createElement('button');
+                            Object.assign(button, {id, textContent: id, style: style && `${id}:${style}`});
+                            document.querySelector('h1').append(button);
+                        }
+                        window.UISpecConfig = {seed};
+                    }""",
+                    [hidden, {"elements": elements}],
+                )
+                if script:
+                    p.evaluate(script)
+                p.add_script_tag(path=str(ui.OVERLAY))
+                p.evaluate("UISpec.open()")
+                expect(p.locator(".mk")).to_have_text(["shown"])
+
     def test_repeated_selectors_stay_in_their_saved_views(self):
         path = self.specs / "tabs_html.yaml"
         data = read_spec(path)

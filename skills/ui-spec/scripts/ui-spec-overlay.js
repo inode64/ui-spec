@@ -353,7 +353,9 @@
 
   function visible(el) {
     if (!el?.isConnected) return false;
-    if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    // Chrome 105 to 120 and Firefox 106 to 121 only know these first names of the options, which stay valid.
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    // Firefox 103 to 105 and Safari 16.4 to 17.3 lack the method.
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
     return el.getClientRects().length > 0;
