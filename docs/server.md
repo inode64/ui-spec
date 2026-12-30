@@ -35,7 +35,7 @@ to write an annotation. Look for **Saved to** before navigating away. Closing al
 this launch or pressing Ctrl+C stops the local service and removes the temporary profile. On Linux
 and macOS, closing the terminal does the same. Saved YAML stays in the project.
 
-To keep the browser open after closing a Bash terminal, detach the command from the shell:
+To keep the browser open after closing the terminal, detach the command from the shell in Bash or zsh:
 
 ```sh
 npx ui-spec open https://shop.example/login >/dev/null 2>&1 & disown
