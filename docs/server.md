@@ -83,8 +83,13 @@ If every site fails, the command stops before the browser opens. It never goes f
 so a stopped development server does not lead to the live site.
 The check connects directly. For a site behind a system proxy, pass its URL in the command, which skips the check.
 
+With several configured sites, the header of the panel has a **Site** menu with the addresses of both `url` fields.
+Choose one to open that address in the same window. The browser asks first if there are unsaved changes.
+The inspector works on all of these sites, and their pages can read the addresses in the menu.
+A URL passed in the command opens only that site, without the menu.
+
 An explicit URL or panel state takes precedence. Command-line exclusions add to configured ones.
-Only the Chromium engine and temporary profile are supported. Both sites share the same documents
+Only the Chromium engine and temporary profile are supported. All the sites share the same documents
 for matching routes. Use separate directories for unrelated applications.
 
 ## `serve`

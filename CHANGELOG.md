@@ -12,6 +12,7 @@
 - Include OpenRC and systemd service files to run `serve` on a trusted development machine.
 - Accept a list of sites in `browser.url` and `development.url`. `open` visits the first one that accepts
   connections.
+- Switch between the configured sites from the panel in the browser of `open`.
 
 ### Fixed in the inspector
 

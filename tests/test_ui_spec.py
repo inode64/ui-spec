@@ -1162,16 +1162,17 @@ class OpenBrowser(unittest.TestCase):
                 "version: 1\nbrowser:\n  url: https://shop.example/app\n  exclude: [/private/, /%C3%A1rea]\n"
                 "  panel: open\ndevelopment:\n  url: http://localhost:9000/\n"
             )
-            for flags, expected in [
-                ([], "https://shop.example/app"),
-                (["--dev"], "http://localhost:9000/"),
-                (["https://other.example/"], "https://other.example/"),
+            both = ["https://shop.example/app", "http://localhost:9000/"]
+            for flags, expected, sites in [
+                ([], "https://shop.example/app", both),
+                (["--dev"], "http://localhost:9000/", both),
+                (["https://other.example/"], "https://other.example/", ["https://other.example/"]),
             ]:
                 parser = argparse.ArgumentParser()
                 uispec.add_open_parser(parser.add_subparsers())
                 args = parser.parse_args(["open", "--exclude", "/auth", *flags])
-                url, _, settings = uispec.browser_settings(args)
-                self.assertEqual(url, expected)
+                url, settings = uispec.browser_settings(args)
+                self.assertEqual((url, settings["sites"]), (expected, sites))
                 self.assertEqual(settings["exclude"], ["/private", "/área", "/auth"])
                 self.assertEqual(settings["panel"], "open")
             Path("ui-spec.config.yaml").write_text("version: 1\nbrowser:\n  executable: ./from-checkout")
@@ -1331,16 +1332,13 @@ class OpenBrowser(unittest.TestCase):
         self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
 
     def test_private_server_requires_session_key_and_removes_profile(self):
-        settings = {"site": ALLOWED, "panel": "open", "exclude": []}
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            uispec.browser_session(tmp, ALLOWED + "/*", settings) as (folder, server),
-        ):
+        settings = {"sites": [ALLOWED, LOCAL], "panel": "open", "exclude": []}
+        with tempfile.TemporaryDirectory() as tmp, uispec.browser_session(tmp, settings) as (folder, server):
             self.assertNotIn(server.browser_key, (folder / "inspector.js").read_text())
             self.assertIn(server.browser_key, (folder / "worker.js").read_text())
-            self.assertEqual(
-                json.loads((folder / "manifest.json").read_text())["host_permissions"], ["http://127.0.0.1/*"]
-            )
+            manifest = json.loads((folder / "manifest.json").read_text())
+            self.assertEqual(manifest["host_permissions"], ["http://127.0.0.1/*"])
+            self.assertEqual(manifest["content_scripts"][0]["matches"], [ALLOWED + "/*", "http://localhost/*"])
             for method in ("GET", "POST", "OPTIONS"):
                 with contextlib.closing(http.client.HTTPConnection(*server.server_address)) as conn:
                     conn.request(method, CART, headers={"Origin": LOCAL})

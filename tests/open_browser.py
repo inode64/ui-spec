@@ -12,16 +12,16 @@ module = importlib.util.spec_from_file_location("ui_spec", SCRIPT)
 ui = importlib.util.module_from_spec(module)
 module.loader.exec_module(ui)
 SITE = "https://shop.example:8443"
+LOCAL = "http://localhost:3000/start"
 
 
 class Browser(unittest.TestCase):
     def setUp(self):
         self.specs = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ui-spec"
 
-    def launch(self, panel):
-        site, pattern = ui.browser_target(SITE)
-        settings = {"site": site, "panel": panel, "exclude": ["/private"]}
-        session = ui.browser_session(self.specs, pattern, settings)
+    def launch(self, panel, *sites):
+        settings = {"sites": sites or [SITE], "panel": panel, "exclude": ["/private"]}
+        session = ui.browser_session(self.specs, settings)
         extension, self.server = self.enterContext(session)
         pw = self.enterContext(sync_playwright())
         context = pw.chromium.launch_persistent_context(
@@ -35,6 +35,7 @@ class Browser(unittest.TestCase):
         self.addCleanup(context.close)
         self.page = context.pages[0]
         self.page.set_default_timeout(4000)
+        self.menu = self.page.get_by_label("Site", exact=True)
         self.requests = []
         self.page.route("**/*", self.site)
         self.assertTrue(self.server.browser_ready.wait(timeout=5))
@@ -50,6 +51,47 @@ class Browser(unittest.TestCase):
             ),
         )
 
+    def write_chat(self, text):
+        self.page.click("[data-act=inspect]")
+        self.page.click("#total")
+        self.page.click("[data-t=chat]")
+        self.page.fill("[data-b=chat]", text)
+
+    def test_switch_between_the_configured_sites(self):
+        self.launch("open", SITE + "/orders/1", LOCAL)
+        self.page.goto(SITE + "/orders/7")
+        expect(self.menu.locator("option:checked")).to_have_text(SITE)
+        self.assertEqual(self.menu.locator("option:enabled").all_text_contents(), [SITE + "/orders/1", LOCAL])
+        self.menu.select_option(LOCAL)
+        self.page.wait_for_url(LOCAL)
+        expect(self.menu.locator("option:checked")).to_have_text("http://localhost:3000")
+        self.write_chat("Add currency")
+        self.page.click("[data-act=add-save-chat]")
+        expect(self.page.locator(".stt")).to_contain_text("Saved to ui-spec/start.yaml")
+        # The page can reach the menu, so it only chooses among the configured addresses.
+        self.page.evaluate("""() => {
+            const menu = document.getElementById('uispec-host').shadowRoot.querySelector('[aria-label=Site]');
+            menu.options[1].value = 'https://other.example/';
+            menu.selectedIndex = 1;
+            menu.dispatchEvent(new Event('change'));
+        }""")
+        self.page.wait_for_url(SITE + "/orders/1")
+        self.page.goto(LOCAL.replace("3000", "3001"))
+        expect(self.page.locator("#uispec-host")).to_have_count(0)
+
+    def test_unsaved_changes_can_keep_the_site(self):
+        self.launch("open", SITE, LOCAL)
+        self.page.goto(SITE + "/cart")
+        self.write_chat("Add currency")
+        self.page.once("dialog", lambda dialog: dialog.dismiss())
+        self.menu.select_option(LOCAL)
+        expect(self.menu.locator("option:checked")).to_have_text(SITE)
+        self.assertEqual(self.page.url, SITE + "/cart")
+        expect(self.page.locator("[data-b=chat]")).to_have_value("Add currency")
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        self.menu.select_option(LOCAL)
+        self.page.wait_for_url(LOCAL)
+
     def test_open_panel_after_client_side_login(self):
         self.launch("open")
         self.page.goto(SITE + "/login")
@@ -59,6 +101,7 @@ class Browser(unittest.TestCase):
         expect(self.page.locator(".pg")).to_have_text("/dashboard")
         expect(self.page.locator("[data-act=inspect]")).to_be_enabled()
         expect(self.page.locator(".stt")).to_contain_text("ui-spec/dashboard.yaml")
+        expect(self.menu).to_have_count(0)
 
     def open_component_dialog(self):
         self.page.evaluate("""() => {

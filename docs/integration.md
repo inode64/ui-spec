@@ -97,15 +97,16 @@ intended sites. Check the execution context when a strict CSP applies. An isolat
 
 Run `npx ui-spec open https://shop.example/login` from the application root.
 The site handles login, cookies and navigation. The inspector runs in an isolated content script
-on the selected scheme, hostname and port, only in the main frame. It shares the page DOM.
+on the exact scheme, hostname and port of the site that you open and of the other
+[configured sites](server.md#optional-defaults), only in the main frame. It shares the page DOM.
 Use trusted sites and projects only. A site can inspect or manipulate the visible inspector.
 Keep private data out of notes and selectors.
 
 The inspector skips common authentication path segments such as `login`, `signin`, `register`,
 `oidc`, `oauth`, `2fa`, `mfa` and `reset-password`. Add custom paths with `--exclude`.
 This check uses the URL path. It cannot recognize every login dialog or hash-based route.
-If a login redirects to another origin, the inspector waits for the selected origin.
-Start a new session with the final URL if the application lives on another host or port.
+If a login redirects to another origin, the inspector waits for one of those sites.
+If the application lives on another host or port, configure its address or start a new session with the final URL.
 
 A Manifest V3 worker sends only document reads and saves to a private loopback server
 using a per-launch key. It omits cookies and refuses redirects. The extension keeps its key

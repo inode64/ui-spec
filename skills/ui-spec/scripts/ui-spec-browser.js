@@ -1,13 +1,14 @@
 /** @import { UISpec } from '@inode64/ui-spec' */
 
 // The launcher supplies the session key only in the worker's copy.
-const { site, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
+const { sites, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
+const origins = sites.map(site => new URL(site).origin);
 const { runtime } = globalThis.chrome;
 const auth =
   /\/(?:login|log-in|signin|sign-in|register|signup|sign-up|logout|oidc|oauth2?|sso|2fa|mfa|totp|reset-password)(?:\/|$)/i;
 
 function allowed(url) {
-  if (url.origin !== site) return false;
+  if (!origins.includes(url.origin)) return false;
   let path;
   try {
     path = decodeURIComponent(url.pathname);
@@ -24,7 +25,7 @@ function service() {
   runtime.onInstalled.addListener(() => fetch(`${endpoint}/ready`, { ...options, headers }));
   runtime.onMessage.addListener(({ page, revision, body }, sender, reply) => {
     // After pushState, sender.url can still name the login document. The content script checks the live path.
-    if (sender.id !== runtime.id || sender.frameId !== 0 || sender.origin !== site) return false;
+    if (sender.id !== runtime.id || sender.frameId !== 0 || !origins.includes(sender.origin)) return false;
     const url = new URL(endpoint);
     url.searchParams.set('page', page);
     /** @type {RequestInit} */
@@ -52,9 +53,27 @@ async function request(url, options) {
   return new Response(body, { status });
 }
 
+function siteMenu() {
+  const menu = document.createElement('select');
+  menu.ariaLabel = 'Site';
+  menu.style.cssText = 'grid-column:1/-1;margin-top:4px';
+  // The first option only names the current site. Its own address stays in the list, to go back to it.
+  const current = new Option(location.origin, '', true, true);
+  current.disabled = current.hidden = true;
+  menu.append(current, ...sites.map(site => new Option(site)));
+  menu.addEventListener('change', () => {
+    // The page can change the options, so they only give the position of a configured address.
+    const site = sites[menu.selectedIndex - 1];
+    // The inspector asks before it loses unsaved changes, and the answer can be to stay.
+    menu.selectedIndex = 0;
+    if (site) location.assign(site);
+  });
+  return menu;
+}
+
 function inspect() {
   // Chromium match patterns do not distinguish ports. Check the exact origin before mounting.
-  if (location.origin !== site) return;
+  if (!origins.includes(location.origin)) return;
   const findHost = () => document.getElementById('uispec-host');
   let host;
   // The panel that the page includes. The dialog of a web component can hide it from the document later.
@@ -70,6 +89,7 @@ function inspect() {
       window.UISpecConfig = { endpoint: '/ui-spec' };
       globalThis.startOverlay(request);
       host = findHost();
+      if (sites.length > 1) host.shadowRoot.querySelector('.ph').append(siteMenu());
       if (panel === 'open') /** @type {UISpec} */ (window.UISpec).open();
     }
   }

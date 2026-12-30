@@ -823,7 +823,7 @@ def first_available(urls: Sequence[str], source: str) -> str:
     raise SpecError(f"no site in {source} accepts connections")
 
 
-def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]]:
+def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
     path = Path(CONFIG_FILE)
     config: dict[str, Any] = {}
@@ -836,16 +836,18 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":
         raise SpecError("open supports Chromium with a temporary profile")
     dev = _mapping(config.get("development"), "development", ("url",))
-    url = args.url
-    if not url:
-        sites = {"browser": configured_sites(browser, "browser"), "development": configured_sites(dev, "development")}
+    if url := args.url:
+        browser_target(url)
+        sites = [url]
+    else:
+        lists = {"browser": configured_sites(browser, "browser"), "development": configured_sites(dev, "development")}
         section = "development" if args.dev else "browser"
-        if not sites[section]:
+        if not lists[section]:
             raise SpecError(f"pass a URL or set {section}.url in {path}")
         # Never go on to the other section: actions are real, and that could turn a stopped development server
         # into work on the live site.
-        url = first_available(sites[section], f"{section}.url")
-    site, pattern = browser_target(url)
+        url = first_available(lists[section], f"{section}.url")
+        sites = list(dict.fromkeys([*lists["browser"], *lists["development"]]))
     exclude = browser.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
         raise SpecError("browser.exclude must be a list of path prefixes")
@@ -856,7 +858,7 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]
     panel = args.panel or browser.get("panel", "collapsed")
     if panel not in PANEL_CHOICES:
         raise SpecError("browser.panel must be open or collapsed")
-    return url, pattern, {"site": site, "exclude": prefixes, "panel": panel}
+    return url, {"sites": sites, "exclude": prefixes, "panel": panel}
 
 
 def browser_executable(explicit: str | None) -> str:
@@ -883,7 +885,7 @@ def browser_executable(explicit: str | None) -> str:
     raise SpecError("install Chromium or Chrome for Testing, or pass --browser PATH (playwright install chromium)")
 
 
-def write_extension(folder: Path, server: Server, pattern: str, settings: Mapping[str, Any]) -> None:
+def write_extension(folder: Path, server: Server, settings: Mapping[str, Any]) -> None:
     folder.mkdir(mode=0o700)
     manifest = {
         "manifest_version": 3,
@@ -891,7 +893,9 @@ def write_extension(folder: Path, server: Server, pattern: str, settings: Mappin
         "version": "1.0",
         "host_permissions": [f"http://{HOST}/*"],
         "background": {"service_worker": "worker.js"},
-        "content_scripts": [{"matches": [pattern], "js": ["inspector.js"]}],
+        "content_scripts": [
+            {"matches": [browser_target(site)[1] for site in settings["sites"]], "js": ["inspector.js"]}
+        ],
     }
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     bridge = OVERLAY.with_name("ui-spec-browser.js").read_text(encoding="utf-8")
@@ -906,12 +910,12 @@ def write_extension(folder: Path, server: Server, pattern: str, settings: Mappin
 
 
 @contextmanager
-def browser_session(directory: str | Path, pattern: str, settings: Mapping[str, Any]) -> Iterator[tuple[Path, Server]]:
+def browser_session(directory: str | Path, settings: Mapping[str, Any]) -> Iterator[tuple[Path, Server]]:
     with tempfile.TemporaryDirectory(prefix="ui-spec-") as tmp, make_server(directory, port=0) as server:
         server.browser_key = secrets.token_urlsafe(32)
         server.browser_ready = threading.Event()
         folder = Path(tmp) / "extension"
-        write_extension(folder, server, pattern, settings)
+        write_extension(folder, server, settings)
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
         try:
             yield folder, server
@@ -945,11 +949,11 @@ def launch_browser(command: list[str], server: Server) -> int:
 
 def open_browser(args: argparse.Namespace) -> int:
     try:
-        url, pattern, settings = browser_settings(args)
+        url, settings = browser_settings(args)
         executable = browser_executable(args.browser)
         catch_stop_signals()
-        with browser_session(args.dir, pattern, settings) as (folder, server):
-            print(f"UI Spec: {settings['site']} → {server.spec_dir}", flush=True)
+        with browser_session(args.dir, settings) as (folder, server):
+            print(f"UI Spec: {browser_target(url)[0]} → {server.spec_dir}", flush=True)
             return launch_browser(
                 [
                     executable,
