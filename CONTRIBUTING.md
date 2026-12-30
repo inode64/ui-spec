@@ -117,8 +117,9 @@ The site uses the same checkout and inspector as the npm demo.
 ## Release process
 
 CI checks branch pushes, pull requests and release tags. A second job runs the Node tests on
-Node.js 22 and Python 3.10, the oldest versions that the package supports. The release workflow only
-publishes for the public `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
+Node.js 22 and Python 3.10, the oldest versions that the package supports. A third job runs the Node
+and Python tests on macOS, without a browser. The release workflow only publishes for the public
+`inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
 Protect the `release` environment and restrict who can push release tags.
 
 1. Update the version in the package, both plugin manifests and inspector. The tests fail while they
