@@ -49,7 +49,8 @@
 ### Fixed in the commands
 
 - Remove the temporary profile and close the browser when the terminal that runs `open` closes,
-  or when a supervisor repeats the stop signal. `nohup` still keeps the browser open.
+  or when a supervisor repeats the stop signal. `nohup` still keeps the browser open when it runs
+  `ui-spec.py` directly.
 - Apply `--exclude` to paths copied from the address bar with encoded characters.
 - Choose the newest Playwright build of Chromium. Ignore empty cache variables, which made `open`
   look for a browser inside the application.

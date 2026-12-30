@@ -33,8 +33,16 @@ Open a **trusted** site in a temporary Chromium profile. Navigation and sign-in 
 to that site. Actions affect the real application. Select **UI Spec → Select element → Chat → Add & save**
 to write an annotation. Look for **Saved to** before navigating away. Closing all windows from
 this launch or pressing Ctrl+C stops the local service and removes the temporary profile. On Linux
-and macOS, closing the terminal does the same unless you started the command with `nohup`. Saved
-YAML stays in the project.
+and macOS, closing the terminal does the same. Saved YAML stays in the project.
+
+To keep the browser open after closing a Bash terminal, detach the command from the shell:
+
+```sh
+npx ui-spec open https://shop.example/login >/dev/null 2>&1 & disown
+```
+
+`nohup` has this effect only when you run `ui-spec.py` directly, because Node.js does not keep
+the hangup signal ignored in the npm launcher.
 
 | Argument | Behavior |
 | --- | --- |
