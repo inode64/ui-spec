@@ -1,4 +1,4 @@
-// Compiled by `npm run lint` and never run. It uses the declarations as an application does, through the package
+// Compiled by `pnpm run lint` and never run. It uses the declarations as an application does, through the package
 // name, so it fails when they stop describing this use or when the package no longer resolves to them.
 import {
   type Before,

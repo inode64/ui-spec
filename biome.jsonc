@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    // The helper writes the specifications, so their layout is whatever it produces. `npm run check` validates them.
+    // The helper writes the specifications, so their layout is whatever it produces. `pnpm run check` validates them.
     "includes": ["**", "!ui-spec"]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },

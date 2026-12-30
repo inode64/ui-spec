@@ -2,7 +2,7 @@
 
 ## `demo`
 
-Run `npx ui-spec demo` with the npm package installed, or `npm run demo` from the
+Run `npx ui-spec demo` with the npm package installed, or `pnpm run demo` from the
 source checkout. Open the printed URL in a browser. This Node.js process serves
 only the sample checkout and its scripts on a free loopback port. Annotations
 stay in browser storage. Export a copy before stopping the process with Ctrl+C.

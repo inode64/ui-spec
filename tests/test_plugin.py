@@ -15,10 +15,8 @@ module.loader.exec_module(plugin)
 
 
 class Plugin(unittest.TestCase):
-    def test_lockfile_and_manifests_carry_the_package_version(self):
+    def test_manifests_carry_the_package_version(self):
         version = json.loads((ROOT / "package.json").read_text())["version"]
-        lock = json.loads((ROOT / "package-lock.json").read_text())
-        self.assertEqual((lock["version"], lock["packages"][""]["version"]), (version, version))
         for platform in ("claude", "codex"):
             with self.subTest(platform=platform):
                 manifest = json.loads((ROOT / f"skills/.{platform}-plugin/plugin.json").read_text())

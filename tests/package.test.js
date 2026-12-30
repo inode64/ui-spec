@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import test from 'node:test';
@@ -24,11 +24,8 @@ test('missing Python reports an actionable error', () => {
 test('the installed tarball includes a standalone skill and resolves the callerâ€™s project', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ui spec '));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const npm = (args, cwd) => {
-    const cli = process.env.npm_execpath;
-    return execFileSync(cli ? process.execPath : 'npm', [...(cli ? [cli] : []), ...args], { cwd, encoding: 'utf8' });
-  };
-  const [pack] = JSON.parse(npm(['pack', '--json', '--pack-destination', dir]));
+  const pnpm = (args, cwd) => execFileSync('pnpm', args, { cwd, encoding: 'utf8' });
+  const pack = JSON.parse(pnpm(['pack', '--json', '--pack-destination', dir]));
   assert.equal(pack.version.split('.')[0], '1');
   const files = pack.files.map(file => file.path);
   assert.deepEqual(files.sort(), [
@@ -69,7 +66,8 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
   ]);
 
   writeFileSync(join(dir, 'package.json'), '{"private":true}');
-  npm(['install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', `./${pack.filename}`], dir);
+  // A store of its own keeps every test archive out of the one of the user.
+  pnpm(['add', '--offline', '--ignore-scripts', '--store-dir', join(dir, 'store'), pack.filename], dir);
   execFileSync(
     process.execPath,
     [
@@ -117,15 +115,17 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
   });
   const yaml =
     'version: 1\npage: /\nelements:\n  pay:\n    selector: "#pay"\n    before: {description: Old}\n    chat: [Check the receipt]\n';
-  writeFileSync(join(dir, 'index.yaml'), yaml);
+  // `check` reads every YAML file of its folder, and pnpm leaves its lockfile in the one of the application.
+  mkdirSync(join(dir, 'specs'));
+  const file = join(dir, 'specs', 'index.yaml');
+  writeFileSync(file, yaml);
   const options = { cwd: dir, encoding: 'utf8' };
-  const run = (command, ...args) => execFileSync(process.execPath, [cli, command, '--dir', '.', ...args], options);
+  const run = (command, ...args) => execFileSync(process.execPath, [cli, command, '--dir', 'specs', ...args], options);
   const output = run('check', '--pending');
   assert.match(output, /pay \(#pay\): Check the receipt/);
-  const file = join(dir, 'index.yaml');
   assert.equal(readFileSync(file, 'utf8'), yaml);
   const pay = ['--page', '/', '--element', 'pay'];
-  const rejected = spawnSync(process.execPath, [cli, 'clean', '--dir', '.', ...pay], options);
+  const rejected = spawnSync(process.execPath, [cli, 'clean', '--dir', 'specs', ...pay], options);
   assert.equal(rejected.status, 2);
   assert.match(rejected.stderr, /requires --revision/);
   assert.equal(readFileSync(file, 'utf8'), yaml);

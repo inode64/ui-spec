@@ -1,16 +1,16 @@
 # Contributing to UI Spec
 
-Use the repository root as the working directory. Node and npm exercise the module
-and launcher. Use Python 3.11+ for the tests and a virtual environment for the test
-dependencies.
+Use the repository root as the working directory. Node and [pnpm](https://pnpm.io/) 12
+exercise the module and launcher, and `package.json` pins the version of pnpm. Use
+Python 3.11+ for the tests and a virtual environment for the test dependencies.
 
 ```sh
-npm ci
+pnpm install --frozen-lockfile --ignore-scripts
 python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
-npm test
-npm run check
-npm run lint
+pnpm test
+pnpm run check
+pnpm run lint
 python -IB -m unittest discover -s tests -v
 python -IB tests/browser.py -v
 python -IB tests/open_browser.py -v
@@ -21,8 +21,8 @@ available ports and exercises the bundled demo at mobile, tablet and desktop wid
 
 ## Code style
 
-`npm run lint` runs the static checks and fails on an error or a warning.
-`npm run format` rewrites the files in the style of the project.
+`pnpm run lint` runs the static checks and fails on an error or a warning.
+`pnpm run format` rewrites the files in the style of the project.
 
 | Language | Linter and formatter | Configuration |
 | --- | --- | --- |
@@ -36,10 +36,10 @@ A line holds up to 120 columns. Python uses four spaces and double quotes. JavaS
 uses two spaces, single quotes, semicolons and no trailing commas. `.editorconfig` gives
 an editor the same basics.
 
-Biome and Ruff can repair part of what they report: run `npx biome check --write .` and
+Biome and Ruff can repair part of what they report: run `pnpm exec biome check --write .` and
 `ruff check --fix .`. Silence a finding only on its own line and with the reason.
 
-`npm run lint` also checks types. [mypy](https://mypy-lang.org/) reads the helper and `scripts/` as
+`pnpm run lint` also checks types. [mypy](https://mypy-lang.org/) reads the helper and `scripts/` as
 Python 3.10 in strict mode, with the settings in `mypy.ini`, so every function there declares its
 types. TypeScript compiles `tests/types.ts`, which uses the published declarations through the
 package name, with the settings in `tsconfig.json`. With those in `tsconfig.browser.json` it also
@@ -52,23 +52,23 @@ the checks inside the virtual environment. Dependabot proposes the updates of bo
 actions in the workflows once a week.
 
 The specifications in `ui-spec/` stay as they are written. The helper lays them out, and
-`npm run check` validates them. Biome 2.6 breaks the front matter of `SKILL.md`, so rumdl
+`pnpm run check` validates them. Biome 2.6 breaks the front matter of `SKILL.md`, so rumdl
 formats Markdown.
 
 ## Try the demo
 
-Run `npm run demo` for the interactive checkout with browser storage. Open the printed URL,
+Run `pnpm run demo` for the interactive checkout with browser storage. Open the printed URL,
 select **Pay now**, and use **Chat → Add & save**. The first screenshot in the README
 shows the saved request at 1100 × 766. The second shows **Export → YAML**.
 
 For the development server and file examples, use two terminals.
-Run `npm run serve` and
+Run `pnpm run serve` and
 `python -I -m http.server 8765 --bind 127.0.0.1 --directory demo`.
 Visit [the development tag example](http://127.0.0.1:8765/with-script.html)
 or [the bookmarklet example](http://127.0.0.1:8765/). The demo includes a
 strict CSP example and a [tabbed view](http://127.0.0.1:8765/tabs.html).
 Saving in this setup edits the examples
-under `ui-spec/`. Use a temporary copy with `npm run serve -- --dir PATH` to
+under `ui-spec/`. Use a temporary copy with `pnpm run serve --dir PATH` to
 keep the originals unchanged.
 
 ## Distribution
@@ -80,21 +80,21 @@ a shell and retains the caller's working directory. There is no build step.
 
 Edit shared format constants, default breakpoints and prompt instructions in
 `ui-spec.py`. Run `python -IB scripts/sync-overlay.py` to update the offline copy
-in the inspector. `npm run lint` fails while that copy is out of date. The browser tests
+in the inspector. `pnpm run lint` fails while that copy is out of date. The browser tests
 compare saved prompts with CLI output.
 
 Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
 and validators consistent. The inspector reports the package version in
 `UISpec.version`. YAML files and JSON imports require the integer `version: 1`.
 
-Run `npm pack --dry-run` to review the file list. Run `npm pack` to test an archive
+Run `pnpm pack --dry-run` to review the file list. Run `pnpm pack` to test an archive
 from a clean application. Check the browser module, CLI, standalone prompt and bundled skill.
 Use synthetic examples. Leave credentials, real projects and machine configuration
 out of the release.
 
 ## Plugins and site
 
-Both Git marketplaces install the `skills/` folder. This keeps the project’s npm development
+Both Git marketplaces install the `skills/` folder. This keeps the project’s development
 dependencies outside the plugin. The release ZIP uses the conventional `skills/ui-spec/`
 layout for uploads. Both paths use the same skill files.
 
@@ -121,13 +121,13 @@ Node.js 22 and Python 3.10, the oldest versions that the package supports. The r
 publishes for the public `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
 Protect the `release` environment and restrict who can push release tags.
 
-1. Update the version in the package, lockfile, both plugin manifests and inspector. The tests fail while they
-   disagree. Check the changelog and run the checks above. Review `npm pack --dry-run` and the author email on the release commit.
+1. Update the version in the package, both plugin manifests and inspector. The tests fail while they
+   disagree. Check the changelog and run the checks above. Review `pnpm pack --dry-run` and the author email on the release commit.
 2. Push a stable tag matching the package version, such as `v1.0.0`, on the reviewed
    public commit. Once CI passes, the workflow attaches the npm archive and plugin ZIP to a GitHub Release.
 3. For the first release, leave the `NPM_TRUSTED_PUBLISHING` variable unset.
    Download the archive, verify its contents and publish it from an authorized npm
-   account using `npm publish ./inode64-ui-spec-1.0.0.tgz --access public`.
+   account using `pnpm publish ./inode64-ui-spec-1.0.0.tgz --access public`.
 4. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
    for GitHub Actions, owner `inode64`, repository `ui-spec`, workflow `release.yml`,
    environment `release`. Allow direct publishing. Set the GitHub repository

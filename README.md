@@ -14,7 +14,7 @@ and select only the requests you want to send.
 ## Quick start
 
 Try the [sample checkout](https://inode64.github.io/ui-spec/demo/) in your browser.
-To run it locally with Node.js, use `npm run demo` in a source checkout or run the following from any directory.
+To run it locally with Node.js, use `pnpm run demo` in a source checkout or run the following from any directory.
 
 ```sh
 npx @inode64/ui-spec demo
@@ -44,7 +44,7 @@ It needs Node.js 22 or later.
 npm install --save-dev @inode64/ui-spec
 ```
 
-To use a local build, run `npm pack` in the UI Spec checkout. From your application
+To use a local build, run `pnpm pack` in the UI Spec checkout. From your application
 run `npm install --save-dev /path/to/inode64-ui-spec-1.1.0.tgz`.
 
 The browser module and demo have no runtime package dependencies. For **open**,

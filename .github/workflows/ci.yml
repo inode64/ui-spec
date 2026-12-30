@@ -19,18 +19,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
-      - run: npm run lint
-      - run: npm test
-      - run: npm run check
+      - run: pnpm run lint
+      - run: pnpm test
+      - run: pnpm run check
       - run: node src/cli.js --uv check
       - run: python -IB -m unittest discover -s tests -v
       - run: python -IB tests/browser.py -v
@@ -50,7 +51,7 @@ jobs:
           }
           EOF
       - run: python -IB tests/open_browser.py -v
-      - run: npm pack --dry-run
+      - run: pnpm pack --dry-run
 
   minimum:
     # The job above runs on newer versions than the oldest ones that package.json and the documentation promise.
@@ -64,9 +65,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.10"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: python -m pip install "PyYAML>=6,<7"
-      - run: npm test
-      - run: npm run check
+      - run: pnpm test
+      - run: pnpm run check
