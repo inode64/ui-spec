@@ -5,7 +5,8 @@
     "resolveJsonModule": true,
     "strict": true,
     "exactOptionalPropertyTypes": true,
-    "noImplicitReturns": true
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true
   },
   "include": ["tests/types.ts"]
 }

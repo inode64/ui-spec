@@ -558,6 +558,7 @@
     doc.base = JSON.stringify(doc.saved);
     return doc;
   }
+  /** @returns {[ReturnType<typeof documentState>, ReturnType<typeof documentState>]} */
   function documents(shared = localSource(PROJECT), local = localSource(page)) {
     const seed = !local.spec && CFG.seed && (!CFG.seed.page || CFG.seed.page === page) ? CFG.seed : null;
     // A page may inherit the project's widths, never the other way round.
@@ -1489,7 +1490,7 @@ textarea{min-height:64px;resize:vertical}
       e => {
         if (/** @type {FocusEvent} */ (e).relatedTarget !== host) return;
         e.stopImmediatePropagation();
-        blurred = e.composedPath()[0];
+        blurred = e.composedPath()[0] ?? null;
       },
       true
     );
@@ -1497,7 +1498,7 @@ textarea{min-height:64px;resize:vertical}
     'focusin',
     e => {
       const from = blurred;
-      const relatedTarget = e.composedPath()[0];
+      const relatedTarget = e.composedPath()[0] ?? null;
       blurred = null;
       if (!from || from === relatedTarget) return;
       for (const t of FOCUS_LOSS)
@@ -1789,7 +1790,7 @@ textarea{min-height:64px;resize:vertical}
   }
 
   // Every data-act is on a button, and each button carries the data attributes that its own action reads.
-  /** @typedef {HTMLButtonElement & { dataset: Record<string, string> }} ActionButton */
+  /** @typedef {HTMLButtonElement & { dataset: Record<'act' | 'd' | 'field' | 'i' | 'scope' | 't', string> }} ActionButton */
   onPanel('click', async (e, target) => {
     const b = /** @type {ActionButton | null} */ (target.closest('[data-act]'));
     if (!b) return;
