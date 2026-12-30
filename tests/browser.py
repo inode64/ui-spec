@@ -1627,6 +1627,12 @@ class Overlay(unittest.TestCase):
         self.save(p)
         self.assertEqual(read_spec(self.page_file), ui.normalize(widths))
 
+    def test_a_document_with_an_empty_elements_field_has_no_elements(self):
+        data = {"version": 1, "page": "/", "elements": None}
+        p = self.open("/", panel=False, config={"seed": data})
+        self.assertIsNone(p.evaluate("UISpec.error"))
+        self.assertEqual(p.evaluate("UISpec.data"), ui.normalize(data))
+
     def test_unsaved_exports_match_the_prompt_and_the_next_save(self):
         p = self.open()
         original = p.evaluate("UISpec.data.elements.pay")
@@ -1923,7 +1929,6 @@ class Overlay(unittest.TestCase):
             (unsupported, "version must be 1"),
             ({**data, "version": "1"}, "version must be 1"),
             ({"page": "/", "elements": {}}, "version must be 1"),
-            ({**data, "elements": None}, "Expected an elements object"),
             ({**data, "elements": []}, "Expected an elements object"),
             (element(general="Example"), "Unknown field general"),
             (element(spec=["Example rule"]), "Unknown field spec"),

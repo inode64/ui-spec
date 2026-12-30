@@ -44,6 +44,7 @@
   as a notification, got a path that matched nothing without the inspector.
 - Save the edits that a reload kept after an earlier failed read.
 - Quote dates and numbers such as `1_000` in the exported YAML, so that YAML 1.1 readers keep them as text.
+- Import a document whose `elements` field is null as one without elements, as the server reads it.
 - Open the entry saved without a view when another one names a container of the same element by hand.
 
 ### Fixed in the commands
@@ -67,6 +68,7 @@
   `clean`. The lock files they left behind refused every later save of the same page.
 - Stop the server or the browser when a terminal hangup only reaches the Node.js launcher. The Python
   process stayed behind and kept the port.
+- Reject a key or a selector made only of U+FEFF. The inspector could not open the file.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 
 ## 1.0.0

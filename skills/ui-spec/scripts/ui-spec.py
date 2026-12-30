@@ -311,7 +311,8 @@ def _before(value: object, key: str) -> Before:
 def _element(key: str, data: object) -> Element:
     raw = _mapping(data, f"element {key!r}", ELEMENT_KEYS)
     selector = _text(raw.get("selector"), f"{key}.selector")
-    if not key.strip() or not selector.strip():
+    # JavaScript also trims U+FEFF, so the inspector could not read a file that uses it as the whole text.
+    if not all(text.replace("\ufeff", "").strip() for text in (key, selector)):
         raise SpecError("every element needs a key and a selector")
     fields = {
         "selector": selector,

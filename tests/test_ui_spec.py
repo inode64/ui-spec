@@ -210,6 +210,8 @@ class Format(unittest.TestCase):
             "breakpoints": valid.replace("tablet: 768", "tablet: 2000"),
             "unknown field 'print' in breakpoints": valid.replace("desktop: 1024", "desktop: 1024\n  print: 0"),
             "selector": valid.replace("selector: '#cart-title'", "selector: ''"),
+            "needs a key and a selector": valid.replace("selector: '#cart-title'", 'selector: "\\uFEFF"'),
+            "every element needs a key": valid.replace("cart-title:", '"\\uFEFF ":'),
             "repeated": valid.replace("version: 1", "version: 1\nversion: 1"),
             "label must be valid Unicode": valid.replace("label: Cart title", 'label: "\\uD83D"'),
             "key that is not valid text": valid.replace("cart-title:", '"\\uD83D":'),

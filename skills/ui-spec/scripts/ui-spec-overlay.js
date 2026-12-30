@@ -206,7 +206,7 @@
     if (d?.version !== SPEC_VERSION) throw new Error(`UI Spec version must be ${SPEC_VERSION}`);
     checkFields(d, TOP_KEYS, 'UI Spec');
     if (!d.page || typeof d.page !== 'string') throw new Error('Expected a page');
-    const { elements: entries = {} } = d;
+    const entries = d.elements ?? {};
     if (!isMapping(entries)) throw new Error('Expected an elements object');
     const elements = Object.create(null);
     for (const [key, raw] of Object.entries(entries)) elements[key] = normalizeElement(key, raw);
