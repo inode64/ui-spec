@@ -61,12 +61,28 @@ function siteMenu() {
   const current = new Option(location.origin, '', true, true);
   current.disabled = current.hidden = true;
   menu.append(current, ...sites.map(site => new Option(site)));
+  // On a closed list, every arrow or letter changes the site while the browser handles the key. The inspector stops
+  // the keys of its panel on the window, so this listens there before it starts.
+  let stepping = false;
+  for (const type of ['keydown', 'keypress']) {
+    addEventListener(
+      type,
+      () => {
+        stepping = true;
+        setTimeout(() => {
+          stepping = false;
+        });
+      },
+      true
+    );
+  }
   menu.addEventListener('change', () => {
     // The page can change the options, so they only give the position of a configured address.
     const site = sites[menu.selectedIndex - 1];
     // The inspector asks before it loses unsaved changes, and the answer can be to stay.
     menu.selectedIndex = 0;
-    if (site) location.assign(site);
+    // Leaving at the first arrow would never reach the next site. Space opens the list, and there Enter chooses.
+    if (site && !stepping) location.assign(site);
   });
   return menu;
 }
@@ -87,9 +103,10 @@ function inspect() {
       host.style.display = enabled ? '' : 'none';
     } else if (enabled && !other) {
       window.UISpecConfig = { endpoint: '/ui-spec' };
+      const menu = sites.length > 1 && siteMenu();
       globalThis.startOverlay(request);
       host = findHost();
-      if (sites.length > 1) host.shadowRoot.querySelector('.ph').append(siteMenu());
+      if (menu) host.shadowRoot.querySelector('.ph').append(menu);
       if (panel === 'open') /** @type {UISpec} */ (window.UISpec).open();
     }
   }

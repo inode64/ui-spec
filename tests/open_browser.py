@@ -92,6 +92,19 @@ class Browser(unittest.TestCase):
         self.menu.select_option(LOCAL)
         self.page.wait_for_url(LOCAL)
 
+    def test_arrows_on_the_closed_list_keep_the_site(self):
+        self.launch("open", SITE + "/orders/1", LOCAL)
+        self.page.goto(SITE + "/cart")
+        self.menu.focus()
+        for key in ("ArrowDown", "End"):
+            self.page.keyboard.press(key)
+        expect(self.menu.locator("option:checked")).to_have_text(SITE)
+        # The choice in the open list comes once the browser has handled the key.
+        self.page.evaluate("new Promise(done => setTimeout(done))")
+        self.menu.select_option(LOCAL)
+        self.page.wait_for_url(LOCAL)
+        self.assertNotIn(SITE + "/orders/1", self.requests)
+
     def test_open_panel_after_client_side_login(self):
         self.launch("open")
         self.page.goto(SITE + "/login")
