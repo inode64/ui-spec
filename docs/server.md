@@ -52,7 +52,7 @@ the hangup signal ignored in the npm launcher.
 | `--browser PATH` | Choose an executable that supports unpacked extensions. By default the launcher looks for `chromium`, `chromium-browser` or `chrome-for-testing` on PATH and then for full Chromium in the Playwright cache. |
 | `--panel open` | Show the panel immediately. The default `collapsed` shows the floating button. |
 | `--exclude /path` | Skip this path and its descendants. Repeat for more paths. |
-| `--dev` | Use the configured development URL. Start your application separately. |
+| `--dev` | Use `development.url` from the [configuration](#optional-defaults) instead of `browser.url`. Start your application separately. |
 
 If Chromium is missing, install Chromium or run `playwright install chromium` in an environment
 with Playwright. A browser that silently rejects unpacked extensions will fail the startup check.
@@ -71,10 +71,18 @@ browser:
   exclude:
     - /account/recovery
 development:
-  url: http://localhost:8080
+  url:
+    - http://localhost:3000
+    - http://localhost:8080
 ```
 
 Use `npx ui-spec open` for the default site or `npx ui-spec open --dev` for development.
+Each `url` takes one address or a list in order of preference. With a list, `open` visits the first site that
+accepts a connection within 3 seconds and names the ones that failed. An HTTP error page counts as available.
+If every site fails, the command stops before the browser opens. It never goes from one `url` to the other,
+so a stopped development server does not lead to the live site.
+The check connects directly. For a site behind a system proxy, pass its URL in the command, which skips the check.
+
 An explicit URL or panel state takes precedence. Command-line exclusions add to configured ones.
 Only the Chromium engine and temporary profile are supported. Both sites share the same documents
 for matching routes. Use separate directories for unrelated applications.

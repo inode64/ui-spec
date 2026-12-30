@@ -10,6 +10,8 @@
   as with `./ui-spec` in the folder where the launcher is installed.
 - Show in the README an example request for an assistant that applies saved tasks.
 - Include OpenRC and systemd service files to run `serve` on a trusted development machine.
+- Accept a list of sites in `browser.url` and `development.url`. `open` visits the first one that accepts
+  connections.
 
 ### Fixed in the inspector
 

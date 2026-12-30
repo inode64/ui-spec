@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,7 @@ PANEL_CHOICES = ("open", "collapsed")
 HOST = "127.0.0.1"
 LOCALHOST = "localhost"
 DEFAULT_WEB_PORTS = {"http": 80, "https": 443}
+CONNECT_SECONDS = 3
 OVERLAY = Path(__file__).resolve().with_name("ui-spec-overlay.js")
 OVERLAY_PATH = "/" + OVERLAY.name
 SPEC_PATH = "/ui-spec"
@@ -781,6 +783,46 @@ def browser_target(value: str) -> tuple[str, str]:
     return site_origin(parts.scheme, host, port), site_origin(parts.scheme, host, None) + "/*"
 
 
+def configured_sites(section: Mapping[str, Any], name: str) -> list[str]:
+    value = section.get("url")
+    urls = value if isinstance(value, list) else [] if value is None else [value]
+    for url in urls:
+        if not isinstance(url, str):
+            raise SpecError(f"{name}.url must be a URL or a list of URLs")
+        try:
+            browser_target(url)
+        except SpecError as err:
+            raise SpecError(f"{name}.url: {err}") from None
+    return urls
+
+
+def connection_error(url: str) -> str | None:
+    """Say why a site does not accept connections, without sending it a request."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    # Browsers find the subdomains of localhost by themselves. The system may not.
+    if host.endswith(".localhost"):
+        host = LOCALHOST
+    try:
+        with socket.create_connection((host, parts.port or DEFAULT_WEB_PORTS[parts.scheme]), CONNECT_SECONDS):
+            return None
+    # A label that is too long for a host name fails before any search for its address.
+    except (OSError, UnicodeError) as err:
+        return problem(err)
+
+
+def first_available(urls: Sequence[str], source: str) -> str:
+    # The browser explains by itself why the only site fails.
+    if len(urls) == 1:
+        return urls[0]
+    for url in urls:
+        error = connection_error(url)
+        if error is None:
+            return url
+        print(f"{browser_target(url)[0]}: {error}", file=sys.stderr, flush=True)
+    raise SpecError(f"no site in {source} accepts connections")
+
+
 def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]]:
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
     path = Path(CONFIG_FILE)
@@ -794,9 +836,15 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, str, dict[str, Any]
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":
         raise SpecError("open supports Chromium with a temporary profile")
     dev = _mapping(config.get("development"), "development", ("url",))
-    url = args.url or (dev if args.dev else browser).get("url")
-    if not isinstance(url, str):
-        raise SpecError(f"pass a URL or set {'development' if args.dev else 'browser'}.url in {path}")
+    url = args.url
+    if not url:
+        sites = {"browser": configured_sites(browser, "browser"), "development": configured_sites(dev, "development")}
+        section = "development" if args.dev else "browser"
+        if not sites[section]:
+            raise SpecError(f"pass a URL or set {section}.url in {path}")
+        # Never go on to the other section: actions are real, and that could turn a stopped development server
+        # into work on the live site.
+        url = first_available(sites[section], f"{section}.url")
     site, pattern = browser_target(url)
     exclude = browser.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
@@ -926,8 +974,10 @@ def add_open_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser
     )
     parser.set_defaults(run=open_browser)
     target = parser.add_mutually_exclusive_group()
-    target.add_argument("url", nargs="?", help=f"HTTPS or local HTTP URL (default: browser.url in {CONFIG_FILE})")
-    target.add_argument("--dev", action="store_true", help=f"open development.url in {CONFIG_FILE}")
+    target.add_argument(
+        "url", nargs="?", help=f"HTTPS or local HTTP URL (default: first available browser.url in {CONFIG_FILE})"
+    )
+    target.add_argument("--dev", action="store_true", help=f"open the first available development.url in {CONFIG_FILE}")
     parser.add_argument("--browser", metavar="PATH", help="Chromium or Chrome for Testing executable")
     parser.add_argument(
         "--exclude", action="append", default=[], metavar="PATH", help="skip a path and subpaths (repeatable)"

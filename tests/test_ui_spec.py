@@ -1178,6 +1178,90 @@ class OpenBrowser(unittest.TestCase):
             with self.assertRaisesRegex(uispec.SpecError, "unknown field"):
                 uispec.browser_settings(args)
 
+    def choose_site(self, config, *flags):
+        """Return the address that open would visit with this configuration, and its messages."""
+        parser = argparse.ArgumentParser()
+        uispec.add_open_parser(parser.add_subparsers())
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            Path("ui-spec.config.yaml").write_text(json.dumps({"version": 1, **config}))
+            return uispec.browser_settings(parser.parse_args(["open", *flags]))[0], errors.getvalue()
+
+    def local_site(self, *, up):
+        # A bound socket that does not listen refuses connections, and no other program can take its port.
+        server = self.enterContext(socket.socket())
+        server.bind((uispec.HOST, 0))
+        if up:
+            server.listen()
+        return f"http://{uispec.HOST}:{server.getsockname()[1]}"
+
+    def test_open_takes_the_first_configured_site_that_accepts_connections(self):
+        down, up, other = self.local_site(up=False), self.local_site(up=True), self.local_site(up=True)
+        self.assertEqual(self.choose_site({"browser": {"url": [up + "/a", other]}}), (up + "/a", ""))
+        for section, flags in (("browser", []), ("development", ["--dev"])):
+            with self.subTest(section):
+                url, errors = self.choose_site({section: {"url": [down + "/?key=1", up + "/app", other]}}, *flags)
+                self.assertEqual(url, up + "/app")
+                self.assertRegex(errors, rf"^{down}: .*refused.*\n$")
+
+    def test_names_that_only_the_browser_or_nobody_resolves(self):
+        up = self.local_site(up=True)
+        with mock.patch.object(socket, "create_connection", wraps=socket.create_connection) as connect:
+            named = up.replace(uispec.HOST, "shop.localhost")
+            self.assertEqual(self.choose_site({"browser": {"url": [named, up]}}), (named, ""))
+        self.assertEqual(connect.call_args.args[0][0], "localhost")
+        long_label = "https://" + "a" * 64 + ".example"
+        url, errors = self.choose_site({"browser": {"url": [long_label, up]}})
+        self.assertEqual(url, up)
+        self.assertIn(long_label, errors)
+
+    def test_open_stops_when_no_configured_site_accepts_connections(self):
+        down, up = [self.local_site(up=False), self.local_site(up=False)], self.local_site(up=True)
+        # Actions on a site are real, so a stopped development server never leads to the other one.
+        config = {"version": 1, "browser": {"url": up}, "development": {"url": down}}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+            mock.patch.object(uispec, "make_server") as server,
+        ):
+            Path("ui-spec.config.yaml").write_text(json.dumps(config))
+            self.assertEqual(uispec.main(["open", "--dev", "--browser", sys.executable]), 1)
+        server.assert_not_called()
+        for site in down:
+            self.assertIn(site, errors.getvalue())
+        self.assertIn("development.url", errors.getvalue())
+
+    def test_a_single_site_opens_without_a_connection(self):
+        with mock.patch.object(socket, "create_connection") as connect:
+            for value, flags, expected in (
+                (ALLOWED, [], ALLOWED),
+                ([ALLOWED], [], ALLOWED),
+                (ALLOWED, [""], ALLOWED),
+                ([ALLOWED, LOCAL], [LOCAL + "/x"], LOCAL + "/x"),
+            ):
+                with self.subTest(value=value, flags=flags):
+                    self.assertEqual(self.choose_site({"browser": {"url": value}}, *flags), (expected, ""))
+        connect.assert_not_called()
+
+    def test_invalid_site_lists_stop_before_any_connection(self):
+        with mock.patch.object(socket, "create_connection") as connect:
+            for section, value, message in (
+                ("browser", [], "pass a URL or set browser.url"),
+                ("browser", [ALLOWED, None], "browser.url must be a URL or a list of URLs"),
+                ("browser", [ALLOWED, [LOCAL]], "browser.url must be a URL or a list of URLs"),
+                ("browser", [ALLOWED, "http://example.org"], "browser.url: use HTTPS"),
+                ("development", [ALLOWED, "https://user:pw@example.com"], "development.url: use a URL without"),
+            ):
+                config = {"browser": {"url": [ALLOWED, LOCAL]}, section: {"url": value}}
+                with self.subTest(value=value), self.assertRaisesRegex(uispec.SpecError, message) as error:
+                    self.choose_site(config)
+                self.assertNotIn("pw", str(error.exception))
+        connect.assert_not_called()
+
     def test_browser_search_takes_the_newest_build_and_never_looks_inside_the_application(self):
         def install(build):
             binary = Path(build, "chrome-linux/chrome")
