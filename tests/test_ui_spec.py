@@ -33,6 +33,8 @@ LOCAL = "http://localhost:8000"
 ALLOWED = "https://shop.wip.example"
 CART = "/ui-spec?page=/cart"
 JSON_TYPE = "application/json"
+# Only a request that hangs gets here. A busy machine can need more than 5 seconds for one of 1 MiB.
+HANG_SECONDS = 60
 
 
 def encode(spec):
@@ -236,7 +238,7 @@ class Server(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def request(self, method, path, body=None, headers=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_SECONDS)
         self.addCleanup(connection.close)
         sent = {"Origin": LOCAL}
         if body is not None:
@@ -270,15 +272,18 @@ class Server(unittest.TestCase):
                 self.port = server.server_address[1]
                 threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
                 client.start()
-                self.assertTrue(writing.wait(timeout=5))
+                self.assertTrue(writing.wait(timeout=HANG_SECONDS))
                 server.shutdown()
             # The process ends here, and a lock left behind would refuse every later save.
             self.assertEqual([path.name for path in self.dir.iterdir()], ["cart.yaml"])
-        client.join(timeout=5)
+        client.join(timeout=HANG_SECONDS)
         self.assertEqual(replies, [200])
 
     def raw_request(self, line):
-        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client, client.makefile("rb") as reply:
+        with (
+            socket.create_connection(("127.0.0.1", self.port), timeout=HANG_SECONDS) as client,
+            client.makefile("rb") as reply,
+        ):
             client.sendall(f"{line} HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
             return reply.read()
 
