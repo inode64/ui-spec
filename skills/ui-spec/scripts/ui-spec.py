@@ -848,7 +848,9 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
         # into work on the live site.
         url = first_available(lists[section], f"{section}.url")
         sites = list(dict.fromkeys([*lists["browser"], *lists["development"]]))
-    exclude = browser.get("exclude", [])
+    exclude = browser.get("exclude")
+    if exclude is None:
+        exclude = []
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
         raise SpecError("browser.exclude must be a list of path prefixes")
     # The bridge compares decoded paths, and one copied from the address bar comes encoded.

@@ -75,6 +75,7 @@
   process stayed behind and kept the port.
 - Reject a key or a selector made only of U+FEFF. The inspector could not open the file.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
+- Read an empty `exclude:` in `ui-spec.config.yaml` as no exclusions, like an empty `url:`.
 
 ## 1.0.0
 

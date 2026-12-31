@@ -1182,6 +1182,19 @@ class OpenBrowser(unittest.TestCase):
             with self.assertRaisesRegex(uispec.SpecError, "requires version: 1"):
                 uispec.browser_settings(args)
 
+    def test_an_empty_exclude_field_skips_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            args = argparse.Namespace(url=ALLOWED, dev=False, panel=None, exclude=["/auth"])
+            for value, expected in (("", ["/auth"]), (" []", ["/auth"]), (" [/private]", ["/private", "/auth"])):
+                with self.subTest(value=value):
+                    Path(uispec.CONFIG_FILE).write_text(f"version: 1\nbrowser:\n  exclude:{value}\n")
+                    self.assertEqual(uispec.browser_settings(args)[1]["exclude"], expected)
+            for value in ('""', "/private", "[/private, null]"):
+                with self.subTest(value=value):
+                    Path(uispec.CONFIG_FILE).write_text(f"version: 1\nbrowser:\n  exclude: {value}\n")
+                    with self.assertRaisesRegex(uispec.SpecError, "browser.exclude must be a list"):
+                        uispec.browser_settings(args)
+
     def choose_site(self, config, *flags):
         """Return the address that open would visit with this configuration, and its messages."""
         parser = argparse.ArgumentParser()
