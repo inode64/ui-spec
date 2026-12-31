@@ -700,7 +700,8 @@
     }
   }
   const browserCopy = (/** @type {string} */ key) => stored(lsKey(key));
-  // Older copies can have half of a surrogate pair. Repair after parsing so two keys cannot silently become one.
+  // Older copies, and a seed that the application cuts, can have half of a surrogate pair. Repair after parsing so two
+  // keys cannot silently become one.
   function readCopy(/** @type {string} */ json) {
     const copy = JSON.parse(json, (_, value) => (typeof value === 'string' ? repairText(value) : value));
     const elements = copy?.elements;
@@ -748,7 +749,8 @@
       if (doc.state.page !== key) throw new Error(`Expected ${key}, received ${doc.state.page}`);
       // A server seed still needs saving. A browser seed is the initial local state.
       if (seed && revision === MISSING) doc.saved = exportObj(doc.state);
-      if (seed) doc.state = normalize({ version: SPEC_VERSION, page: key, breakpoints, ...seed });
+      if (seed)
+        doc.state = normalize({ version: SPEC_VERSION, page: key, breakpoints, ...readCopy(JSON.stringify(seed)) });
     } catch (e) {
       if (revision) throw e;
       doc.error = `Could not read the browser copy for ${key}: ${e.message}`;

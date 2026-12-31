@@ -58,7 +58,7 @@
 - Leave hidden elements without a mark in Chrome 105 to 120 and Firefox 106 to 121.
 - Import a document whose `elements` field is null as one without elements, as the server reads it.
 - Reject text with half of a surrogate pair, such as half of an emoji, in an imported document. The server and
-  `check` already refused it. In the text that you type and in a browser copy, U+FFFD replaces it.
+  `check` already refused it. In the text that you type, in a browser copy and in a `seed`, U+FFFD replaces it.
   If this gives several elements the same key, the inspector numbers the repaired keys to keep every annotation.
 - Open the entry saved without a view when another one names a container of the same element by hand.
 

@@ -1924,6 +1924,18 @@ class Overlay(unittest.TestCase):
                 self.assertEqual(p.evaluate("UISpec.data.elements.pay.label"), "Payment")
                 expect(p.locator("[data-act=save]")).to_be_disabled()
 
+    def test_seed_with_half_of_a_surrogate_pair_opens_repaired(self):
+        half = "\ud83d"
+        seed = {"elements": {f"pay{half}": {"selector": "#pay", "label": f"Buy now {half}", "chat": ["Whole 😀"]}}}
+        repaired = {"pay\ufffd": {"selector": "#pay", "label": "Buy now \ufffd", "chat": ["Whole 😀"]}}
+        p = self.open("/", config={"seed": seed})
+        self.assertIsNone(p.evaluate("UISpec.error"))
+        self.assertEqual(p.evaluate("UISpec.data.elements"), repaired)
+        p = self.open(config={"page": "/new", "seed": seed})
+        self.assertIsNone(p.evaluate("UISpec.error"))
+        self.save(p)
+        self.assertEqual(read_spec(self.specs / "new.yaml")["elements"], repaired)
+
     def test_seed_on_a_missing_page_inherits_widths_and_needs_save(self):
         shared = self.project_file
         project = read_spec(shared)
