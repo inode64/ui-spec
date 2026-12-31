@@ -1894,13 +1894,16 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
-  // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too.
+  // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too. An element with
+  // display: contents counts as hidden because it has no box, but its children do, and the up arrow stops there.
+  const reachable = (/** @type {Element} */ el) =>
+    el !== host && (visible(el) || getComputedStyle(el).display === 'contents');
   /**
    * @param {Element | null} el
    * @param {'nextElementSibling' | 'previousElementSibling'} side
    */
   function firstShown(el, side) {
-    while (el && (el === host || !visible(el))) el = el[side];
+    while (el && !reachable(el)) el = el[side];
     return el;
   }
   // A layer that covers another one hides it from the pointer, but not from these.

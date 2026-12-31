@@ -868,6 +868,37 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Enter")
         expect(p.locator(".es")).to_have_text("#discount")
 
+    def test_arrows_go_through_a_wrapper_without_a_box(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const [wrapper, inner] = ['app', 'inner'].map(id => {
+                const el = document.createElement('div');
+                el.id = id;
+                el.style.display = 'contents';
+                return el;
+            });
+            const main = document.createElement('main');
+            main.textContent = 'Content';
+            wrapper.append(inner);
+            inner.append(main);
+            document.body.prepend(wrapper);
+        }""")
+        tag = p.locator(".hl-tag")
+        p.click("[data-act=inspect]")
+        p.hover("h1", position={"x": 5, "y": 5})
+        for key, target in (
+            ("ArrowLeft", "div#app"),
+            ("ArrowDown", "div#inner"),
+            ("ArrowDown", "main"),
+            ("ArrowUp", "div#inner"),
+            ("ArrowUp", "div#app"),
+            ("ArrowUp", "body"),
+            ("ArrowDown", "div#app"),
+            ("ArrowRight", "h1"),
+        ):
+            p.keyboard.press(key)
+            self.assertEqual(tag.text_content().split(" · ")[0], target, key)
+
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()
         p.evaluate("""() => {
