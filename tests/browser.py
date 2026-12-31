@@ -21,6 +21,41 @@ PHONE = {"width": 390, "height": 844}
 PAGE_REQUESTS = "**/ui-spec?page=*with-script*"
 # Cases that the helper and the inspector must decide alike. test_ui_spec.py reads them too.
 PARITY = json.loads((ROOT / "tests/parity.json").read_text(encoding="utf-8"))
+# Layouts where the pointer, the browser and the measures of an element disagree. Every element has an id, which starts
+# with no- if it shows nothing.
+LAYOUTS = """<main id="layouts">
+    <p id="start">Start</p>
+    <div id="no-empty" style="display:contents"> </div>
+    <div id="no-dialog" style="display:contents"><dialog id="no-closed">Closed</dialog></div>
+    <p id="no-hidden" hidden>Hidden</p>
+    <section id="faded" style="opacity:0">Appears on scroll</section>
+    <div id="invisible" style="visibility:hidden">
+        <p id="no-part">Hidden</p><p id="shown" style="visibility:visible">Shown</p>
+    </div>
+    <div id="text" style="display:contents">Only text</div>
+    <form id="form">
+        <input id="field" name="firstElementChild"><button id="off" name="nextElementSibling" disabled>Off</button>
+    </form>
+    <details id="details">
+        <summary id="summary">Summary</summary>
+        <div id="no-folded" style="display:contents"><p id="no-inside">Folded</p></div>
+    </details>
+    <svg id="svg" width="40" height="40"><g id="group"><rect id="rect" width="40" height="40"/></g></svg>
+    <div id="stack" style="position:relative;height:40px">
+        <button id="below">Below</button><div id="cover" style="position:absolute;inset:0"></div>
+    </div>
+    <nav id="menu" style="position:absolute;right:-300px;width:300px;height:40px">Out of view</nav>
+    <div id="slides" style="display:flex;overflow:hidden;width:200px">
+        <p id="slide" style="flex:none;width:200px">One</p><p id="next-slide" style="flex:none;width:200px">Two</p>
+    </div>
+    <div id="list" style="height:100px;overflow:auto;scroll-behavior:smooth">
+        <p id="row" style="height:2000px">First</p>
+        <div id="wrapper" style="display:contents"><p id="last-row">Last</p></div>
+    </div>
+    <div id="gap" style="height:2000px">Gap</div>
+    <div id="tall" style="display:contents"><div id="tall-box" style="height:3000px">Taller than the window</div></div>
+    <p id="end">End</p>
+</main>"""
 module = importlib.util.spec_from_file_location("ui_spec", ROOT / "skills/ui-spec/scripts/ui-spec.py")
 ui = importlib.util.module_from_spec(module)
 module.loader.exec_module(ui)
@@ -1033,6 +1068,80 @@ class Overlay(unittest.TestCase):
                 expect(p.locator(".hl-tag")).to_contain_text("div#next")
                 expect(p.locator("#next > div")).to_be_in_viewport(ratio=1)
                 self.assertEqual(p.evaluate("scrollY"), 0)
+
+    def test_arrows_keep_their_rules_in_every_layout(self):
+        """A new layout only has to join LAYOUTS: the rules stand for the expected target of each key."""
+        p = self.open()
+        p.evaluate(
+            """html => {
+                document.body.style.overflowX = 'hidden';
+                document.body.insertAdjacentHTML('afterbegin', html);
+            }""",
+            LAYOUTS,
+        )
+        # The browser says what the pointer reaches, without the inspector in between.
+        pointer = set(
+            p.evaluate("""() => {
+                const host = document.getElementById('uispec-host');
+                const elements = [...layouts.querySelectorAll('[id]')];
+                host.style.display = 'none';
+                const reached = elements.filter(el => {
+                    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+                    const { left, top, width, height } = el.getBoundingClientRect();
+                    return [[3, 3], [width / 2, height / 2]].some(
+                        ([x, y]) => document.elementFromPoint(left + x, top + y) === el
+                    );
+                });
+                host.style.display = '';
+                for (const el of [document.scrollingElement, ...elements])
+                    el.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+                return reached.map(el => el.id);
+            }""")
+        )
+        self.assertLessEqual({"faded", "shown", "off", "cover", "menu", "next-slide", "last-row", "tall-box"}, pointer)
+
+        def press(key):
+            p.keyboard.press(key)
+            return p.evaluate("""() => {
+                const mark = document.getElementById('uispec-host').shadowRoot.querySelector('.hl');
+                const { left, right, top } = mark.getBoundingClientRect();
+                const [name, size] = mark.textContent.split(' · ');
+                const [width, height] = size.split(/[^0-9]/);
+                const inView = top >= -1 && top < innerHeight && right > 0 && left < innerWidth;
+                return [name.split('#')[1], +width + +height > 0 && inView];
+            }""")
+
+        seen = ["start"]
+
+        def visit(target, outlined):
+            self.assertNotIn(target, seen)
+            seen.append(target)
+            with self.subTest(target=target):
+                self.assertTrue(outlined, "the outline has to start in view")
+
+        def walk(here):
+            while True:
+                child, outlined = press("ArrowDown")
+                if child != here:
+                    visit(child, outlined)
+                    walk(child)
+                    self.assertEqual(press("ArrowUp")[0], here)
+                following, outlined = press("ArrowRight")
+                if following == here:
+                    return
+                visit(following, outlined)
+                self.assertEqual(press("ArrowLeft")[0], here)
+                self.assertEqual(press("ArrowRight")[0], following)
+                here = following
+
+        p.click("[data-act=inspect]")
+        p.hover("#start", position={"x": 5, "y": 5})
+        walk("start")
+        self.assertEqual(seen[-1], "end")
+        self.assertEqual(pointer - set(seen), set(), "the arrows have to reach what the pointer does")
+        self.assertEqual([target for target in seen if target.startswith("no-")], [])
+        p.keyboard.press("Escape")
+        self.assertEqual(p.evaluate("[scrollX, slides.scrollLeft]"), [0, 0])
 
     def test_arrows_put_back_what_the_user_cannot_scroll(self):
         p = self.open()
