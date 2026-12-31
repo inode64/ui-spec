@@ -2162,6 +2162,115 @@ class Overlay(unittest.TestCase):
                 self.assertEqual(p.evaluate("UISpec.data.elements.pay.label"), "Payment")
                 expect(p.locator("[data-act=save]")).to_be_disabled()
 
+    def test_every_way_in_repairs_or_rejects_half_of_a_surrogate_pair(self):
+        """A new way to bring text into the inspector has to join the table, and a new field the document."""
+
+        def document(text):
+            element = {
+                "selector": f'[title="{text}"]',
+                "view": f'[aria-label="{text}"]',
+                "label": text,
+                "description": text,
+                "breakpoints": {"tablet": 600, "desktop": 900},
+                "devices": {"mobile": text},
+                "rules": [text],
+                "before": {"description": f"Old {text}", "devices": {"mobile": f"Old {text}"}},
+                "chat": [text],
+            }
+            self.assertEqual(tuple(element), ui.ELEMENT_KEYS)
+            return {"version": 1, "page": "/", "elements": {f"key {text}": element}}
+
+        half, repaired = "Half \ud83d", document("Half \ufffd")
+        broken = document(half)
+        empty = {"version": 1, "page": "/", "elements": {}}
+        server = {"endpoint": self.api + ui.SPEC_PATH}
+        # A seed needs a page without a document, and the project would add its widths.
+        for path in (self.specs / "index.yaml", self.project_file):
+            path.unlink()
+
+        def start(script="", **config):
+            p = self.new_page()
+            p.add_init_script(f"{script}; window.UISpecConfig = {json.dumps(config)}")
+            p.goto(self.base + "/")
+            p.add_script_tag(path=str(ui.OVERLAY))
+            p.evaluate("UISpec.open(); UISpec.ready")
+            return p
+
+        def data(p):
+            self.assertIsNone(p.evaluate("UISpec.error"))
+            return p.evaluate("UISpec.data")
+
+        def reviewed_copy():
+            p = start(copy, **server)
+            p.click("[data-act=recover]")
+            return json.loads(p.input_value(".mt"))
+
+        def typed():
+            p = start()
+            self.inspect(p, "#pay")
+            for tab, box, before, after in (
+                ("description", "[data-f=label]", None, None),
+                ("description", "[data-f=description]", None, None),
+                ("devices", "[data-f='devices.mobile']", "[data-act=add-dev][data-d=mobile]", None),
+                ("rules", "[data-b=rules]", None, "[data-act=add-rules]"),
+                ("chat", "[data-b=chat]", None, "[data-act=add-chat]"),
+            ):
+                p.click(f"[data-t={tab}]")
+                if before:
+                    p.click(before)
+                p.locator(box).evaluate(
+                    """(box, text) => {
+                        box.value = JSON.parse(text);
+                        box.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+                    }""",
+                    json.dumps(half),
+                )
+                if after:
+                    p.click(after)
+            fields = data(p)["elements"]["pay"]
+            return {name: fields[name] for name in ("label", "description", "devices", "rules", "chat")}
+
+        def imported():
+            p = start()
+            p.click("[data-act=export]")
+            p.click("[data-t=import]")
+            p.fill(".mt", json.dumps(broken))
+            p.click("[data-act=imp-merge]")
+            expect(p.locator(".mst")).to_contain_text("Could not read the JSON")
+            return data(p)
+
+        def server_reply():
+            reply = json.dumps(json.dumps({"revision": "1", "spec": broken}))
+            project = json.dumps(json.dumps({"revision": "1", "spec": None}))
+            p = start(
+                f"window.fetch = async url => new Response(/page=%2F$/.test(url) ? {reply} : {project})", **server
+            )
+            self.assertIn("Could not read UI Spec", p.evaluate("UISpec.error"))
+            return p.evaluate("UISpec.data")
+
+        copy = f"localStorage.setItem('uispec:v1:/', {json.dumps(json.dumps(broken))})"
+        [element] = repaired["elements"].values()
+        for name, enter, expected in (
+            ("seed", lambda: data(start(seed=broken)), repaired),
+            ("seed with a server", lambda: data(start(seed=broken, **server)), repaired),
+            ("browser copy", lambda: data(start(copy)), repaired),
+            ("review of a browser copy", reviewed_copy, repaired),
+            (
+                "typed text",
+                typed,
+                {name: element[name] for name in ("label", "description", "devices", "rules", "chat")},
+            ),
+            # Whoever sends these can correct them, and the server refuses the same text.
+            ("import", imported, empty),
+            ("reply of the server", server_reply, empty),
+        ):
+            with self.subTest(way=name):
+                self.assertEqual(enter(), expected)
+        # What the repair leaves has to fit in a file.
+        ui.normalize(repaired)
+        with self.assertRaises(ui.SpecError):
+            ui.normalize(broken)
+
     def test_seed_with_half_of_a_surrogate_pair_opens_repaired(self):
         half = "\ud83d"
         seed = {"elements": {f"pay{half}": {"selector": "#pay", "label": f"Buy now {half}", "chat": ["Whole 😀"]}}}
