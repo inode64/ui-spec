@@ -761,6 +761,74 @@ class Overlay(unittest.TestCase):
         expect(move).to_have_accessible_name("Move up")
         self.assertGreater(panel.bounding_box()["y"], 300)
 
+    def test_arrows_walk_the_page_while_selecting(self):
+        p = self.open()
+        p.evaluate("""() => {
+            window.keys = [];
+            addEventListener('keydown', e => keys.push(e.key));
+            const cover = document.createElement('div');
+            cover.id = 'cover';
+            cover.style.cssText = 'position:absolute;inset:0;z-index:9';
+            document.getElementById('checkout').style.position = 'relative';
+            document.getElementById('checkout').append(cover);
+        }""")
+        tag = p.locator(".hl-tag")
+        p.click("[data-act=inspect]")
+        # The cover receives the pointer in place of the controls below it.
+        p.hover("#pay", force=True)
+        for key, target in (
+            ("ArrowRight", "div#cover"),
+            ("ArrowDown", "div#cover"),
+            ("ArrowLeft", "button#pay"),
+            # The hidden note between both stays out.
+            ("ArrowLeft", "p"),
+            ("ArrowDown", "output#total"),
+            ("ArrowRight", "output#total"),
+            ("ArrowUp", "p"),
+            ("ArrowUp", "form#checkout"),
+            ("ArrowDown", "label"),
+            ("ArrowDown", "input#amount"),
+            ("ArrowUp", "label"),
+            ("ArrowUp", "form#checkout"),
+            ("ArrowRight", "nav"),
+            # Only scripts and the inspector follow.
+            ("ArrowRight", "nav"),
+            ("ArrowUp", "body"),
+            ("ArrowUp", "body"),
+            ("ArrowLeft", "body"),
+            ("ArrowDown", "h1"),
+            ("ArrowRight", "p"),
+            ("ArrowRight", "form#checkout"),
+            ("ArrowDown", "label"),
+            ("ArrowRight", "label"),
+            ("ArrowDown", "input#discount"),
+        ):
+            p.keyboard.press(key)
+            self.assertEqual(tag.text_content().split(" · ")[0], target, key)
+        self.assertEqual(p.evaluate("window.keys"), [])
+        p.keyboard.press("Control+ArrowLeft")
+        self.assertEqual(p.evaluate("window.keys"), ["Control", "ArrowLeft"])
+        p.keyboard.press("Enter")
+        expect(p.locator(".es")).to_have_text("#discount")
+
+    def test_arrows_bring_the_next_element_into_view(self):
+        p = self.open()
+        p.evaluate("""() => {
+            document.querySelector('h1').style.marginBottom = '3000px';
+            document.querySelector('.hint').id = 'far';
+        }""")
+        p.click("[data-act=inspect]")
+        p.hover("h1")
+        p.keyboard.press("ArrowRight")
+        expect(p.locator("#far")).to_be_in_viewport()
+        expect(p.locator(".hl-tag")).to_contain_text("p#far")
+        # Nothing moves for a parent that is partly in view.
+        before = p.evaluate("scrollY")
+        self.assertGreater(before, 0)
+        p.keyboard.press("ArrowUp")
+        expect(p.locator(".hl-tag")).to_contain_text("body")
+        self.assertEqual(p.evaluate("scrollY"), before)
+
     def test_disabled_controls_can_be_selected(self):
         # Chromium sends no click to them nor to what they contain.
         for touch in (False, True):

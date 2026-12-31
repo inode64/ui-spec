@@ -12,6 +12,8 @@
 - Include OpenRC and systemd service files to run `serve` on a trusted development machine.
 - Accept a list of sites in `browser.url` and `development.url`. `open` visits the first one that accepts
   connections.
+- Move to the first child and to the siblings with the arrow keys while you select an element, also below
+  another layer.
 - Switch between the configured sites from the panel in the browser of `open`. The menu keeps the addresses of
   `browser.url` apart from those of `development.url`.
 - Validate `ui-spec.config.yaml` in `check`, so that CI finds a broken file before someone runs `open`.

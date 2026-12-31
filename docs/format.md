@@ -271,7 +271,9 @@ the YAML unchanged.
    To annotate a new element, choose **Select element** and click or tap the target. During selection
    the panel hides at widths up to 800 px or on touchscreens without a mouse. If the instructions cover
    the target, use **Move down** or **Move up** on the banner. This works with **Pick an element** too.
-   You can scroll, press the up arrow to select the parent, Enter to confirm or Esc to cancel.
+   You can scroll, press Enter to confirm or Esc to cancel. From the highlighted element, the up arrow goes to
+   its parent, the down arrow to its first child, and the left and right arrows to its siblings. They skip hidden
+   elements and also reach those that another layer covers.
 2. Use **Description** for behavior, **Rules** for requirements and **Chat** for tasks. Fill only the
    fields you need. In **Devices**, add **Mobile**, **Tablet**, **Desktop**, **Touch** or **Print** for
    device-specific differences. Click × to remove a field.

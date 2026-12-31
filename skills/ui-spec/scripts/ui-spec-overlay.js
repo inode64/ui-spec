@@ -17,8 +17,8 @@
  * Edits stay in the panel until Save writes them; Save refuses to overwrite a file that changed since it was
  * read, and leaving the page or reloading the file asks before discarding unsaved changes.
  *
- * Shortcuts: Alt+Shift+S opens or closes the panel; Ctrl+S or Cmd+S inside the panel saves. While selecting: up
- * arrow selects the parent, Enter confirms and Esc cancels.
+ * Shortcuts: Alt+Shift+S opens or closes the panel; Ctrl+S or Cmd+S inside the panel saves. While selecting: the
+ * arrows go to the parent, the first child and the siblings, Enter confirms and Esc cancels.
  *
  * Without the panel (window.UISpecConfig = { ui: false }, for example from a browser test):
  *   UISpec.ready         settles after both reads. UISpec.error reports a failed read.
@@ -1133,6 +1133,8 @@ textarea{min-height:64px;resize:vertical}
       height: `${rect.height + 2 * gap}px`
     });
   }
+  const offscreen = (/** @type {DOMRect} */ r) =>
+    r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
   const panel = $('.panel'),
     body = $('.body'),
     hl = $('.hl'),
@@ -1606,7 +1608,7 @@ textarea{min-height:64px;resize:vertical}
       const el = find(it);
       if (!el || !visible(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+      if (offscreen(r)) continue;
       let box = unused.get(k);
       if (!box) {
         box = document.createElement('div');
@@ -1729,7 +1731,9 @@ textarea{min-height:64px;resize:vertical}
     document.documentElement.classList.toggle(MODE_CLASS, !!m);
     banner.hidden = !m;
     $('.bt').innerHTML = trusted(
-      m !== 'pick' ? 'Select an element<span class="keys"> · ↑ parent · Enter selects</span>' : 'Pick a reference'
+      m !== 'pick'
+        ? 'Select an element<span class="keys"> · ↑ parent · ↓ child · ← → siblings · Enter selects</span>'
+        : 'Pick a reference'
     );
   }
   function insertReference(/** @type {HTMLElement | SVGElement} */ el) {
@@ -1834,19 +1838,42 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
+  // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too.
+  /**
+   * @param {Element | null} el
+   * @param {'nextElementSibling' | 'previousElementSibling'} side
+   */
+  function firstShown(el, side) {
+    while (el && (el === host || !visible(el))) el = el[side];
+    return el;
+  }
+  // A layer that covers another one hides it from the pointer, but not from these.
+  /** @type {Record<string, (el: Element) => Element | null>} */
+  const STEPS = {
+    'ArrowUp': parentOf,
+    'ArrowDown': el => firstShown(el.firstElementChild, 'nextElementSibling'),
+    'ArrowLeft': el => firstShown(el.previousElementSibling, 'previousElementSibling'),
+    'ArrowRight': el => firstShown(el.nextElementSibling, 'nextElementSibling')
+  };
+  function stepTo(/** @type {Element | null} */ el) {
+    if (!el) return;
+    hoverEl = /** @type {HTMLElement | SVGElement} */ (el);
+    if (offscreen(el.getBoundingClientRect())) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    showHl(el);
+  }
   const isToggleKey = (/** @type {KeyboardEvent} */ e) => e.altKey && e.shiftKey && e.code === 'KeyS';
   addEventListener(
     'keydown',
     e => {
       const modal = $('.modal');
-      const parent = mode && hoverEl && parentOf(hoverEl);
+      // With a modifier the arrows belong to the browser, such as Alt+Left to go back.
+      const step = !e.altKey && !e.ctrlKey && !e.metaKey && STEPS[e.key];
       if (isToggleKey(e)) openPanel(!isOpen);
       else if (e.key === 'Escape' && mode) setMode(null);
       else if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
-      else if (e.key === 'ArrowUp' && parent) {
-        hoverEl = parent;
-        showHl(parent);
-      } else if (e.key === 'Enter' && mode && hoverEl) choose(hoverEl);
+      // At the last element the key does nothing. It would otherwise scroll the page.
+      else if (step && mode && hoverEl) stepTo(step(hoverEl));
+      else if (e.key === 'Enter' && mode && hoverEl) choose(hoverEl);
       else return;
       // The page may close the dialog being annotated with the same key.
       e.preventDefault();
