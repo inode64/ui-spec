@@ -947,6 +947,30 @@ class Overlay(unittest.TestCase):
                 p.keyboard.press("ArrowRight")
                 self.assertEqual(p.locator(".hl-tag").text_content().split(" · ")[0], target)
 
+    def test_arrows_reach_what_the_pointer_reaches_without_seeing_it(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="first">First</div>
+            <section id="faded" style="opacity:0">Appears on scroll</section>
+            <div style="visibility:hidden"><p>Hidden</p></div>
+            <div id="hidden" style="visibility:hidden"><p id="shown" style="visibility:visible">Shown</p></div>
+            <div id="last">Last</div>`)""")
+        tag = p.locator(".hl-tag")
+        p.click("[data-act=inspect]")
+        for target in ("#faded", "#shown"):
+            p.hover(target, position={"x": 5, "y": 5})
+            expect(tag).to_contain_text(target)
+        p.hover("#first", position={"x": 5, "y": 5})
+        for key, target in (
+            ("ArrowRight", "section#faded"),
+            ("ArrowRight", "div#hidden"),
+            ("ArrowDown", "p#shown"),
+            ("ArrowUp", "div#hidden"),
+            ("ArrowRight", "div#last"),
+        ):
+            p.keyboard.press(key)
+            self.assertEqual(tag.text_content().split(" · ")[0], target, key)
+
     def test_arrows_reveal_an_offscreen_wrapper_without_a_box(self):
         p = self.open()
         p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `

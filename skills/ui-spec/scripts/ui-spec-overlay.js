@@ -499,13 +499,13 @@
 
   /* ---------- DOM: visibility and selectors ---------- */
 
-  function visible(/** @type {Element | null} */ el) {
+  function visible(/** @type {Element | null} */ el, checkOpacity = true) {
     if (!el?.isConnected) return false;
     // Chrome 105 to 120 and Firefox 106 to 121 only know these first names of the options, which stay valid.
-    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity, checkVisibilityCSS: true });
     // Firefox 103 to 105 and Safari 16.4 to 17.3 lack the method.
     const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || (checkOpacity && +cs.opacity === 0)) return false;
     return el.getClientRects().length > 0;
   }
   const scopeOf = (/** @type {string | null | undefined} */ view) => (view ? document.querySelector(view) : document);
@@ -1927,20 +1927,23 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
-  // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too. An element with
-  // display: contents counts as hidden because it has no box, so what it shows decides. The up arrow stops there.
+  // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too. It does reach a
+  // transparent element, such as a section that appears on scroll. An element with display: contents has no box and one
+  // with visibility: hidden can hold visible ones, so what they show decides. The up arrow stops at both.
   /**
    * @param {Element} el
    * @returns {boolean}
    */
   function reachable(el) {
     if (el === host) return false;
-    if (visible(el)) return true;
+    if (visible(el, false)) return true;
     const { display, visibility } = getComputedStyle(el);
-    if (display !== 'contents') return false;
+    if (display === 'none') return false;
     if (firstShown(relative(el, 'firstElementChild'), 'nextElementSibling')) return true;
     return (
-      visibility === 'visible' && [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim())
+      display === 'contents' &&
+      visibility === 'visible' &&
+      [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim())
     );
   }
   /**
