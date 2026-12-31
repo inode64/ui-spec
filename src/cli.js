@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
+// The demo runs on Node.js alone, so there is nothing for uv to provide.
+if (args[0] === '--uv' && args[1] === 'demo') args.shift();
 if (args[0] === 'demo' && args.length === 1) {
   await import('./demo.js');
 } else if (!args.length || ['--help', '-h', 'demo'].includes(args[0])) {

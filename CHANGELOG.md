@@ -79,6 +79,7 @@
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
 - Leave `ui-spec.config.yaml` out of the documents that `check --dir .` and `clean --dir .` read. They took
   it for an invalid page.
+- Start the demo with `ui-spec --uv demo`, which ended in a Python usage error.
 - Read an empty `exclude:` in `ui-spec.config.yaml` as no exclusions, like an empty `url:`.
 
 ## 1.0.0

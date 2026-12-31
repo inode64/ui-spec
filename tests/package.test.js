@@ -121,19 +121,31 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
   // The CLI must also work in tools that omit assistant-specific metadata.
   rmSync(join(root, 'skills', 'ui-spec', 'agents'), { recursive: true });
   const cli = join(root, 'src', 'cli.js');
-  await t.test('demo only serves the bundled checkout and inspector without Python', { timeout: 10000 }, async t => {
-    const child = spawn(process.execPath, [cli, 'demo'], {
-      cwd: dir,
-      env: { ...process.env, UI_SPEC_PYTHON: 'ui-spec-missing-interpreter' }
+  // Neither Python nor uv can start from here.
+  const isolated = { cwd: dir, env: { ...process.env, PATH: '', UI_SPEC_PYTHON: 'ui-spec-missing-interpreter' } };
+  for (const command of [['demo'], ['--uv', 'demo']]) {
+    const name = command.join(' ');
+    await t.test(`${name} only serves the bundled checkout and inspector`, { timeout: 10000 }, async t => {
+      const child = spawn(process.execPath, [cli, ...command], isolated);
+      t.after(() => child.kill());
+      const [line] = await once(child.stdout, 'data');
+      const url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
+      assert.match(await (await fetch(url)).text(), /Gift card checkout/);
+      for (const path of ['demo.js', 'overlay.js']) assert.equal((await fetch(url + path)).status, 200);
+      for (const path of ['package.json', 'ui-spec?page=/']) assert.equal((await fetch(url + path)).status, 404);
+      assert.equal((await fetch(url, { method: 'POST' })).status, 405);
     });
-    t.after(() => child.kill());
-    const [line] = await once(child.stdout, 'data');
-    const url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
-    assert.match(await (await fetch(url)).text(), /Gift card checkout/);
-    for (const path of ['demo.js', 'overlay.js']) assert.equal((await fetch(url + path)).status, 200);
-    for (const path of ['package.json', 'ui-spec?page=/']) assert.equal((await fetch(url + path)).status, 404);
-    assert.equal((await fetch(url, { method: 'POST' })).status, 405);
-  });
+    await t.test(`${name} explains its use`, () => {
+      for (const [option, status] of [
+        ['--help', 0],
+        ['--port', 2]
+      ]) {
+        const result = spawnSync(process.execPath, [cli, ...command, option], { ...isolated, encoding: 'utf8' });
+        assert.equal(result.status, status);
+        assert.match(result.stdout, /Usage: ui-spec demo/);
+      }
+    });
+  }
   const yaml =
     'version: 1\npage: /\nelements:\n  pay:\n    selector: "#pay"\n    before: {description: Old}\n    chat: [Check the receipt]\n';
   // `check` reads every YAML file of its folder, and pnpm leaves its lockfile in the one of the application.
