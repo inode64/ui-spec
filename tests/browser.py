@@ -1626,6 +1626,28 @@ class Overlay(unittest.TestCase):
         self.save(p)
         self.assertEqual(read_spec(self.specs / "index.yaml")["elements"]["a\ufffd"]["label"], "\ufffd😀\ufffd")
 
+    def test_repair_keeps_elements_whose_keys_would_become_the_same(self):
+        p = self.open("/")
+        first, second = "\ud800", "\ud801"
+        elements = {
+            f"item{first}": {"selector": "#amount", "chat": ["First"]},
+            "item\ufffd": {"selector": "#discount", "chat": ["Second"]},
+            f"item{second}": {"selector": "#pay", "chat": ["Third"]},
+        }
+        copy = json.dumps({"version": 1, "page": "/", "elements": elements})
+        p.evaluate("copy => localStorage.setItem('uispec:v1:/', copy)", copy)
+        self.reload(p)
+        self.assertIsNone(p.evaluate("UISpec.error"))
+        repaired = p.evaluate("UISpec.data.elements")
+        self.assertEqual(repaired["item\ufffd"], elements["item\ufffd"])
+        self.assertCountEqual(repaired.values(), elements.values())
+        self.assertEqual(p.evaluate("localStorage.getItem('uispec:v1:/')"), copy)
+        p.click(".list .row")
+        p.fill("[data-f=label]", "Edited")
+        self.save(p, "Saved in this browser")
+        self.reload(p)
+        self.assertEqual(list(p.evaluate("UISpec.data.elements")), list(repaired))
+
     def test_only_selector_widths_in_browser_storage(self):
         p = self.open("/", viewport={"width": 820, "height": 900}, has_touch=True)
         p.tap("[data-act=inspect]")

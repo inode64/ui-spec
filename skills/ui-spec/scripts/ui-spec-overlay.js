@@ -691,11 +691,22 @@
     }
   }
   const browserCopy = (/** @type {string} */ key) => stored(lsKey(key));
-  // Earlier versions saved half of a surrogate pair here, which JSON writes as an escape. The rest of the copy is good.
-  const repairCopy = (/** @type {string} */ json) =>
-    json.replace(/\\\\|(?:\\ud[89a-f][\da-f]{2})+/gi, part =>
-      part === '\\\\' ? part : repairText(JSON.parse(`"${part}"`))
-    );
+  // Older copies can have half of a surrogate pair. Repair after parsing so two keys cannot silently become one.
+  function readCopy(/** @type {string} */ json) {
+    const copy = JSON.parse(json, (_, value) => (typeof value === 'string' ? repairText(value) : value));
+    const elements = copy?.elements;
+    if (isMapping(elements)) {
+      for (const key of Object.keys(elements)) {
+        if (isText(key)) continue;
+        const base = repairText(key);
+        let name = base;
+        for (let n = 2; Object.hasOwn(elements, name); n++) name = `${base} (${n})`;
+        elements[name] = elements[key];
+        delete elements[key];
+      }
+    }
+    return copy;
+  }
   /**
    * @param {string} key
    * @returns {Source}
@@ -705,7 +716,7 @@
     try {
       validatePage();
       const stored = CFG.endpoint ? null : browserCopy(key);
-      return { file, stored, spec: JSON.parse(repairCopy(stored ?? 'null')) };
+      return { file, stored, spec: readCopy(stored ?? 'null') };
     } catch (error) {
       return { file, error };
     }
@@ -2170,7 +2181,13 @@ textarea{min-height:64px;resize:vertical}
     },
     'export': () => showModal('yaml'),
     'recover': () => {
-      showModal('import', repairCopy(browserCopy(active.key) || ''));
+      let json = browserCopy(active.key) || '';
+      try {
+        json = JSON.stringify(readCopy(json));
+      } catch {
+        // Leave malformed JSON available for manual correction.
+      }
+      showModal('import', json);
       mst('Review this browser copy. Only Save writes to the repository.');
     },
     'mclose': () => {
