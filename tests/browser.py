@@ -1010,6 +1010,30 @@ class Overlay(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(*positions)
 
+    def test_arrows_move_only_what_hides_the_element_despite_smooth_scrolling(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="box" style="height:100px;overflow:auto;scroll-behavior:smooth">
+                <div id="first" style="height:2000px">First</div>
+                <div id="next"><div style="height:50px">Next</div></div>
+            </div>
+            <div style="height:3000px"></div>`)""")
+        p.click("[data-act=inspect]")
+        for display in ("block", "contents"):
+            with self.subTest(display=display):
+                p.evaluate(
+                    """display => {
+                        next.style.display = display;
+                        box.scrollTo({ top: 0, behavior: 'instant' });
+                    }""",
+                    display,
+                )
+                p.hover("#first", position={"x": 5, "y": 5})
+                p.keyboard.press("ArrowRight")
+                expect(p.locator(".hl-tag")).to_contain_text("div#next")
+                expect(p.locator("#next > div")).to_be_in_viewport(ratio=1)
+                self.assertEqual(p.evaluate("scrollY"), 0)
+
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()
         p.evaluate("""() => {

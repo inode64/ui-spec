@@ -1986,12 +1986,14 @@ textarea{min-height:64px;resize:vertical}
     const x = distance(r.left, r.right, left, right),
       y = distance(r.top, r.bottom, top, bottom);
     if (!x && !y) return false;
+    // With smooth scrolling in the page, the next container would be measured before this one moves.
+    const behavior = 'instant';
     // scrollIntoView handles all ancestors, but ignores display: contents. Move those containers one at a time.
     if (getComputedStyle(el).display !== 'contents') {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
       return true;
     }
-    (box ?? window).scrollBy(x, y);
+    (box ?? window).scrollBy({ left: x, top: y, behavior });
     return false;
   }
   function stepTo(/** @type {Element | null} */ el) {
