@@ -12,6 +12,7 @@
 - Include OpenRC and systemd service files to run `serve` on a trusted development machine.
 - Accept a list of sites in `browser.url` and `development.url`. `open` visits the first one that accepts
   connections.
+- Filter the **Elements** list by name, key, selector or view, or show only the elements with pending work.
 - Move to the first child and to the siblings with the arrow keys while you select an element, also below
   another layer.
 - Switch between the configured sites from the panel in the browser of `open`. The menu keeps the addresses of

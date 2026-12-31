@@ -375,6 +375,63 @@ class Overlay(unittest.TestCase):
         p.click("[data-k=shipping]")
         expect(p.locator(".warn")).to_contain_text("Not on the page")
 
+    def test_filter_the_elements_by_text_and_pending_work(self):
+        doc = read_spec(self.page_file)
+        doc["elements"] |= {
+            "discount": {"selector": "#discount", "label": "Descuento Ñ", "chat": ["Add a hint"]},
+            "main > h1": {"selector": "main > h1", "before": {"description": "Old"}},
+            "tab": {"selector": ".tab", "view": "#Panel-Payment", "chat": ["Bigger"]},
+        }
+        write_spec(self.page_file, doc)
+        p = self.open()
+        rows = p.locator(".list .rk")
+        names = ["Descuento Ñ", "Empty amount note", "main > h1", "Pay button", "tab"]
+        expect(rows).to_have_text(names)
+        box = p.get_by_label("Filter elements")
+        for text, expected in (
+            ("PAY", ["Pay button", "tab"]),
+            ("descuento ñ", ["Descuento Ñ"]),
+            ("#empty", ["Empty amount note"]),
+            ("  h1 ", ["main > h1"]),
+            ("missing", []),
+            ("", names),
+        ):
+            with self.subTest(text=text):
+                box.fill(text)
+                expect(rows).to_have_text(expected)
+                expect(p.locator(".found .empty")).to_have_count(0 if expected else 1)
+        expect(p.locator(".grp")).to_have_text(["Whole page", "In #Panel-Payment · not shown now"])
+        pending = p.get_by_role("button", name="Only pending")
+        pending.click()
+        expect(pending).to_have_attribute("aria-pressed", "true")
+        expect(rows).to_have_text(["Descuento Ñ", "main > h1", "tab"])
+        box.fill("#")
+        expect(rows).to_have_text(["Descuento Ñ", "tab"])
+        # The filter only affects the list: the page keeps its marks, and nothing counts as an edit.
+        expect(p.get_by_role("button", name="Edit Pay button", exact=True)).to_be_visible()
+        expect(p.locator("[data-act=save]")).to_be_disabled()
+        # It stays after the visit to an element and when the panel is written again.
+        rows.first.click()
+        p.click("[data-t=chat]")
+        p.click("[data-act=del-chat]")
+        p.click(".eh [data-act=list]")
+        expect(box).to_have_value("#")
+        expect(rows).to_have_text(["tab"])
+        box.focus()
+        p.keyboard.press("End")
+        p.evaluate("document.querySelector('#amount').click()")
+        p.wait_for_timeout(100)
+        p.keyboard.type("panel")
+        expect(box).to_have_value("#panel")
+        expect(rows).to_have_text(["tab"])
+        # A scope without elements has nothing to filter.
+        self.save(p)
+        self.project_file.unlink()
+        self.reload(p)
+        p.click("#uispec-project")
+        expect(p.locator(".body")).to_contain_text("The project has no elements")
+        expect(box).to_have_count(0)
+
     def test_new_controls_with_the_same_data_id_get_separate_keys_across_views(self):
         p = self.open("/")
         p.evaluate("""() => {

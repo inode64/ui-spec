@@ -1001,6 +1001,8 @@ textarea{min-height:64px;resize:vertical}
 .st button{font-size:12px;min-height:28px;padding:3px 9px}.st button:disabled{opacity:.45;cursor:default}
 .sa{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.fab i.u{background:#2f6bff}
 .empty{color:var(--mute)}.empty b{color:var(--ink)}
+.filter{display:flex;gap:6px;margin-bottom:10px}.filter input{flex:1}.filter button{flex:none;font-size:13px}
+.filter [aria-pressed=true]{background:var(--warns);color:var(--warn);border-color:var(--warn)}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .row{width:100%;text-align:left;display:grid;gap:2px;padding:9px 11px}
 .grp{font-size:12px;color:var(--mute);font-weight:600;margin:6px 2px 0}
@@ -1201,6 +1203,8 @@ textarea{min-height:64px;resize:vertical}
   // Devices lists only those with text, plus the ones added to the selected element and not yet written.
   /** @type {{ sel: string | null, list: Device[] }} */
   let added = { sel: null, list: [] };
+  // What the list shows. It stays while the user goes into an element and back.
+  const filter = { text: '', pending: false };
   const selectedItem = () => (sel === null ? undefined : active.state.elements[sel]);
   // The text boxes and most buttons only exist in the view of an element, so one is selected there.
   const editedItem = () => /** @type {Item} */ (selectedItem());
@@ -1383,16 +1387,28 @@ textarea{min-height:64px;resize:vertical}
 
   const plural = (/** @type {number} */ n, /** @type {string} */ word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   function viewList() {
-    const { elements } = active.state;
-    // Elements in no view first, then grouped by view; the sort is stable, so each group keeps its order.
-    const entries = Object.entries(elements).sort(([, { view: a }], [, { view: b }]) =>
-      a === b ? 0 : !a ? -1 : !b ? 1 : a < b ? -1 : 1
-    );
-    const grouped = entries.some(([, it]) => it.view);
-    let last = /** @type {string | null} */ (null);
-    if (!entries.length)
+    if (!Object.keys(active.state.elements).length)
       return `<div class="empty"><p>${active === projectDoc ? 'The project' : 'This page'} has no elements in its spec yet.</p>
       <p>Press <b>Select element</b> and click anywhere on the page. While selecting, clicks do not reach the page.</p></div>`;
+    return `<div class="filter"><input type="search" data-filter="text" value="${esc(filter.text)}"
+        aria-label="Filter elements" placeholder="Filter by name or selector">
+      <button data-act="only-pending" aria-pressed="${filter.pending}">Only pending</button></div>
+      <div class="found">${listRows()}</div>`;
+  }
+  /** @param {[string, Item]} entry */
+  function matchesFilter([key, it]) {
+    if (filter.pending && !pendingCount(it)) return false;
+    const text = filter.text.trim().toLowerCase();
+    return [it.label, key, it.selector, it.view].some(value => value.toLowerCase().includes(text));
+  }
+  function listRows() {
+    const { elements } = active.state;
+    // Elements in no view first, then grouped by view; the sort is stable, so each group keeps its order.
+    const shown = Object.entries(elements).filter(matchesFilter);
+    const entries = shown.sort(([, { view: a }], [, { view: b }]) => (a === b ? 0 : !a ? -1 : !b ? 1 : a < b ? -1 : 1));
+    const grouped = entries.some(([, it]) => it.view);
+    let last = /** @type {string | null} */ (null);
+    if (!entries.length) return '<p class="empty">No element matches the filter.</p>';
     return `<ul class="list">${entries
       .map(([k, it]) => {
         const el = find(it);
@@ -2063,6 +2079,10 @@ textarea{min-height:64px;resize:vertical}
     'inspect': () => setMode(mode === 'inspect' ? null : 'inspect'),
     'cancel-mode': () => setMode(null),
     'list': () => showList(),
+    'only-pending': () => {
+      filter.pending = !filter.pending;
+      render();
+    },
     'open': (b, e) => openElement(b.dataset.k ?? b.value, !e.detail || matchMedia('(hover:hover)').matches),
     'tab': b => {
       tab = b.dataset.t;
@@ -2167,6 +2187,12 @@ textarea{min-height:64px;resize:vertical}
   });
   root.addEventListener('input', e => {
     const t = /** @type {HTMLInputElement} */ (e.target);
+    if (t.dataset.filter) {
+      filter.text = t.value;
+      // The box itself stays, so that writing with an input method goes on.
+      $('.found').innerHTML = trusted(listRows());
+      return;
+    }
     if (t.dataset.width) {
       // The two fields only exist while there is a draft.
       const draft = /** @type {Breakpoints} */ (widthTarget().draft.breakpoints);
