@@ -91,6 +91,7 @@ The inspector works on all of these sites, and their pages can read the addresse
 A URL passed in the command opens only that site, without the menu.
 
 An explicit URL or panel state takes precedence. Command-line exclusions add to configured ones.
+A field left empty counts as absent.
 `open` stops on any invalid setting in the file, and [`check`](#check) reports it without opening a browser.
 Only the Chromium engine and temporary profile are supported. All the sites share the same documents
 for matching routes. Use separate directories for unrelated applications.

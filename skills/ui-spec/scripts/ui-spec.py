@@ -855,13 +855,13 @@ def read_config() -> LaunchSettings:
         config = _mapping(from_yaml(data.decode()), str(path), ("version", "browser", "development"))
         if not isinstance(config.get("version"), Plain) or config.get("version") != str(VERSION):
             raise SpecError(f"{path} requires version: 1")
-    browser = _mapping(config.get("browser"), "browser", ("url", "exclude", "panel", "engine", "profile"))
+    fields = _mapping(config.get("browser"), "browser", ("url", "exclude", "panel", "engine", "profile"))
+    # A field left empty counts as absent, as an empty section does.
+    browser = {name: value for name, value in fields.items() if value is not None}
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":
         raise SpecError("open supports Chromium with a temporary profile")
     dev = _mapping(config.get("development"), "development", ("url",))
-    exclude = browser.get("exclude")
-    if exclude is None:
-        exclude = []
+    exclude = browser.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
         raise SpecError("browser.exclude must be a list of path prefixes")
     panel = browser.get("panel", "collapsed")

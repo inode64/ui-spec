@@ -1271,6 +1271,28 @@ class OpenBrowser(unittest.TestCase):
                     with self.assertRaisesRegex(uispec.SpecError, "browser.exclude must be a list"):
                         uispec.browser_settings(args)
 
+    def test_empty_fields_count_as_absent(self):
+        args = argparse.Namespace(url=ALLOWED, dev=False, panel=None, exclude=[])
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            Path(uispec.CONFIG_FILE).write_text("version: 1\n")
+            defaults = uispec.browser_settings(args)
+            for text in (
+                "browser:\n  url:\n  exclude:\n  panel:\n  engine:\n  profile:\ndevelopment:\n  url:\n",
+                "browser: {url: null, exclude: ~, panel: null, engine: ~, profile: null}\ndevelopment: {url: ~}\n",
+                "browser:\ndevelopment:\n",
+            ):
+                with self.subTest(text=text):
+                    Path(uispec.CONFIG_FILE).write_text("version: 1\n" + text)
+                    self.assertEqual(uispec.browser_settings(args), defaults)
+                    self.assertIsNone(uispec.config_error())
+            # Text without characters is a value, and a wrong one.
+            for field in ("panel", "engine", "profile"):
+                with self.subTest(field=field):
+                    Path(uispec.CONFIG_FILE).write_text(f'version: 1\nbrowser:\n  {field}: ""\n')
+                    self.assertIsNotNone(uispec.config_error())
+            Path(uispec.CONFIG_FILE).write_text("version:\n")
+            self.assertIn("requires version: 1", uispec.config_error())
+
     def test_a_repeated_address_appears_once_as_the_live_site(self):
         config = {
             "version": 1,

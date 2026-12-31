@@ -90,7 +90,8 @@
 - Leave `ui-spec.config.yaml` out of the documents that `check --dir .` and `clean --dir .` read. They took
   it for an invalid page.
 - Start the demo with `ui-spec --uv demo`, which ended in a Python usage error.
-- Read an empty `exclude:` in `ui-spec.config.yaml` as no exclusions, like an empty `url:`.
+- Read any empty field under `browser` in `ui-spec.config.yaml`, such as `exclude:` or `panel:`, as an absent one.
+  Only an empty `url:` worked.
 
 ## 1.0.0
 
