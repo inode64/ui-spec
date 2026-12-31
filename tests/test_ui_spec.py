@@ -1223,11 +1223,11 @@ class OpenBrowser(unittest.TestCase):
                 "version: 1\nbrowser:\n  url: https://shop.example/app\n  exclude: [/private/, /%C3%A1rea]\n"
                 "  panel: open\ndevelopment:\n  url: http://localhost:9000/\n"
             )
-            both = ["https://shop.example/app", "http://localhost:9000/"]
+            both = {"browser": ["https://shop.example/app"], "development": ["http://localhost:9000/"]}
             for flags, expected, sites in [
                 ([], "https://shop.example/app", both),
                 (["--dev"], "http://localhost:9000/", both),
-                (["https://other.example/"], "https://other.example/", ["https://other.example/"]),
+                (["https://other.example/"], "https://other.example/", {"browser": ["https://other.example/"]}),
             ]:
                 parser = argparse.ArgumentParser()
                 uispec.add_open_parser(parser.add_subparsers())
@@ -1255,6 +1255,22 @@ class OpenBrowser(unittest.TestCase):
                     Path(uispec.CONFIG_FILE).write_text(f"version: 1\nbrowser:\n  exclude: {value}\n")
                     with self.assertRaisesRegex(uispec.SpecError, "browser.exclude must be a list"):
                         uispec.browser_settings(args)
+
+    def test_a_repeated_address_appears_once_as_the_live_site(self):
+        config = {
+            "version": 1,
+            "browser": {"url": [ALLOWED, ALLOWED]},
+            "development": {"url": [LOCAL, ALLOWED, LOCAL]},
+        }
+        args = argparse.Namespace(url=None, dev=False, panel=None, exclude=[])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(uispec, "connection_error", return_value=None),
+        ):
+            Path(uispec.CONFIG_FILE).write_text(json.dumps(config))
+            _, settings = uispec.browser_settings(args)
+        self.assertEqual(settings["sites"], {"browser": [ALLOWED], "development": [LOCAL]})
 
     def choose_site(self, config, *flags):
         """Return the address that open would visit with this configuration, and its messages."""
@@ -1409,7 +1425,7 @@ class OpenBrowser(unittest.TestCase):
         self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
 
     def test_private_server_requires_session_key_and_removes_profile(self):
-        settings = {"sites": [ALLOWED, LOCAL], "panel": "open", "exclude": []}
+        settings = {"sites": {"browser": [ALLOWED], "development": [LOCAL]}, "panel": "open", "exclude": []}
         with tempfile.TemporaryDirectory() as tmp, uispec.browser_session(tmp, settings) as (folder, server):
             self.assertNotIn(server.browser_key, (folder / "inspector.js").read_text())
             self.assertIn(server.browser_key, (folder / "worker.js").read_text())

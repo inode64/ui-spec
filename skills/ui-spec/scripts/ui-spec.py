@@ -873,7 +873,7 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     config = read_config()
     if url := args.url:
         browser_target(url)
-        sites = [url]
+        sites = {"browser": [url]}
     else:
         section, urls = ("development", config["development"]) if args.dev else ("browser", config["browser"])
         if not urls:
@@ -881,7 +881,10 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
         # Never go on to the other section: actions are real, and that could turn a stopped development server
         # into work on the live site.
         url = first_available(urls, f"{section}.url")
-        sites = list(dict.fromkeys([*config["browser"], *config["development"]]))
+        live = dict.fromkeys(config["browser"])
+        # An address in both fields counts as the live site, the one where a mistake matters.
+        dev = [site for site in dict.fromkeys(config["development"]) if site not in live]
+        sites = {"browser": list(live), "development": dev}
     exclude = [*config["exclude"], *path_prefixes(args.exclude)]
     return url, {"sites": sites, "exclude": exclude, "panel": args.panel or config["panel"]}
 
@@ -919,7 +922,10 @@ def write_extension(folder: Path, server: Server, settings: Mapping[str, Any]) -
         "host_permissions": [f"http://{HOST}/*"],
         "background": {"service_worker": "worker.js"},
         "content_scripts": [
-            {"matches": [browser_target(site)[1] for site in settings["sites"]], "js": ["inspector.js"]}
+            {
+                "matches": [browser_target(site)[1] for sites in settings["sites"].values() for site in sites],
+                "js": ["inspector.js"],
+            }
         ],
     }
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

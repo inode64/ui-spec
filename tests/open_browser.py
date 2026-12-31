@@ -19,8 +19,9 @@ class Browser(unittest.TestCase):
     def setUp(self):
         self.specs = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ui-spec"
 
-    def launch(self, panel, *sites):
-        settings = {"sites": sites or [SITE], "panel": panel, "exclude": ["/private"]}
+    def launch(self, panel, *browser, development=()):
+        sites = {"browser": browser or [SITE], "development": development}
+        settings = {"sites": sites, "panel": panel, "exclude": ["/private"]}
         session = ui.browser_session(self.specs, settings)
         extension, self.server = self.enterContext(session)
         pw = self.enterContext(sync_playwright())
@@ -58,10 +59,12 @@ class Browser(unittest.TestCase):
         self.page.fill("[data-b=chat]", text)
 
     def test_switch_between_the_configured_sites(self):
-        self.launch("open", SITE + "/orders/1", LOCAL)
+        self.launch("open", SITE + "/orders/1", development=[LOCAL])
         self.page.goto(SITE + "/orders/7")
         expect(self.menu.locator("option:checked")).to_have_text(SITE)
-        self.assertEqual(self.menu.locator("option:enabled").all_text_contents(), [SITE + "/orders/1", LOCAL])
+        for group, site in (("Browser", SITE + "/orders/1"), ("Development", LOCAL)):
+            self.assertEqual(self.menu.locator(f"optgroup[label={group}] option").all_text_contents(), [site])
+        expect(self.menu.locator("option:enabled")).to_have_count(2)
         self.menu.select_option(LOCAL)
         self.page.wait_for_url(LOCAL)
         expect(self.menu.locator("option:checked")).to_have_text("http://localhost:3000")
@@ -80,7 +83,7 @@ class Browser(unittest.TestCase):
         expect(self.page.locator("#uispec-host")).to_have_count(0)
 
     def test_unsaved_changes_can_keep_the_site(self):
-        self.launch("open", SITE, LOCAL)
+        self.launch("open", SITE, development=[LOCAL])
         self.page.goto(SITE + "/cart")
         self.write_chat("Add currency")
         self.page.once("dialog", lambda dialog: dialog.dismiss())
@@ -93,8 +96,10 @@ class Browser(unittest.TestCase):
         self.page.wait_for_url(LOCAL)
 
     def test_arrows_on_the_closed_list_keep_the_site(self):
+        # Without a development site there is a single group.
         self.launch("open", SITE + "/orders/1", LOCAL)
         self.page.goto(SITE + "/cart")
+        self.assertEqual(self.menu.locator("optgroup").evaluate_all("all => all.map(g => g.label)"), ["Browser"])
         self.menu.focus()
         for key in ("ArrowDown", "End"):
             self.page.keyboard.press(key)

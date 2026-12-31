@@ -2,7 +2,8 @@
 
 // The launcher supplies the session key only in the worker's copy.
 const { sites, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
-const origins = sites.map(site => new URL(site).origin);
+const addresses = Object.values(sites).flat();
+const origins = addresses.map(site => new URL(site).origin);
 const { runtime } = globalThis.chrome;
 const auth =
   /\/(?:login|log-in|signin|sign-in|register|signup|sign-up|logout|oidc|oauth2?|sso|2fa|mfa|totp|reset-password)(?:\/|$)/i;
@@ -60,7 +61,18 @@ function siteMenu() {
   // The first option only names the current site. Its own address stays in the list, to go back to it.
   const current = new Option(location.origin, '', true, true);
   current.disabled = current.hidden = true;
-  menu.append(current, ...sites.map(site => new Option(site)));
+  menu.append(current);
+  // Actions on the live site are real, so the list tells it apart from a development server.
+  for (const [label, list] of [
+    ['Browser', sites.browser],
+    ['Development', sites.development]
+  ]) {
+    if (!list?.length) continue;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    group.append(...list.map(site => new Option(site)));
+    menu.append(group);
+  }
   // On a closed list, every arrow or letter changes the site while the browser handles the key. The inspector stops
   // the keys of its panel on the window, so this listens there before it starts.
   let stepping = false;
@@ -78,7 +90,7 @@ function siteMenu() {
   }
   menu.addEventListener('change', () => {
     // The page can change the options, so they only give the position of a configured address.
-    const site = sites[menu.selectedIndex - 1];
+    const site = addresses[menu.selectedIndex - 1];
     // The inspector asks before it loses unsaved changes, and the answer can be to stay.
     menu.selectedIndex = 0;
     // Leaving at the first arrow would never reach the next site. Space opens the list, and there Enter chooses.
@@ -103,7 +115,7 @@ function inspect() {
       host.style.display = enabled ? '' : 'none';
     } else if (enabled && !other) {
       window.UISpecConfig = { endpoint: '/ui-spec' };
-      const menu = sites.length > 1 && siteMenu();
+      const menu = addresses.length > 1 && siteMenu();
       globalThis.startOverlay(request);
       host = findHost();
       if (menu) host.shadowRoot.querySelector('.ph').append(menu);
