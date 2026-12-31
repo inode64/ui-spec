@@ -1178,6 +1178,9 @@ class OpenBrowser(unittest.TestCase):
             Path("ui-spec.config.yaml").write_text("version: 1\nbrowser:\n  executable: ./from-checkout")
             with self.assertRaisesRegex(uispec.SpecError, "unknown field"):
                 uispec.browser_settings(args)
+            Path("ui-spec.config.yaml").write_text('version: "1"\nbrowser:\n  url: https://shop.example/app\n')
+            with self.assertRaisesRegex(uispec.SpecError, "requires version: 1"):
+                uispec.browser_settings(args)
 
     def choose_site(self, config, *flags):
         """Return the address that open would visit with this configuration, and its messages."""

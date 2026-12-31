@@ -2633,6 +2633,31 @@ class Overlay(unittest.TestCase):
         expect(p.locator(".stt")).to_contain_text("Not saved: quota")
         expect(p.locator("[data-act=save]")).to_be_enabled()
 
+    def test_whitespace_identifiers_do_not_break_selection(self):
+        p = self.open()
+        errors = []
+        p.on("pageerror", lambda err: errors.append(str(err)))
+        p.evaluate("""() => {
+            for (const [attr, label] of [['id', 'Blank id'], ['data-ui-id', 'Blank ui id']]) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.setAttribute(attr, ' ');
+                b.textContent = label;
+                document.body.append(b);
+            }
+        }""")
+        for label, expected in (("Blank id", r"#\ "), ("Blank ui id", r'[data-ui-id="\ "]')):
+            with self.subTest(label=label):
+                p.click("[data-act=inspect]")
+                p.get_by_role("button", name=label).click()
+                expect(p.locator(".es")).to_have_text(expected)
+                p.fill("[data-f=label]", label)
+                self.save(p)
+        self.assertEqual(errors, [])
+        doc = read_spec(self.page_file)
+        self.assertEqual(doc["elements"][r"#\ "]["label"], "Blank id")
+        self.assertEqual(doc["elements"][r'[data-ui-id="\ "]']["label"], "Blank ui id")
+
 
 if __name__ == "__main__":
     unittest.main()

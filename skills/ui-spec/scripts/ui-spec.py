@@ -830,7 +830,7 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     if path.is_file():
         data = read_limited(path, str(path))
         config = _mapping(from_yaml(data.decode()), str(path), ("version", "browser", "development"))
-        if config.get("version") != "1":
+        if not isinstance(config.get("version"), Plain) or config.get("version") != str(VERSION):
             raise SpecError(f"{path} requires version: 1")
     browser = _mapping(config.get("browser"), "browser", ("url", "exclude", "panel", "engine", "profile"))
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":

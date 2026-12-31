@@ -1565,7 +1565,7 @@ textarea{min-height:64px;resize:vertical}
       keys.find(key => elements[key].selector === selector && matches(key)) ??
       keys.find(matches);
     if (k === undefined) {
-      k = idOf(el) || el.dataset?.uiId || selector;
+      k = [idOf(el), el.dataset?.uiId].find(v => v?.trim()) || selector;
       if (elements[k]) k = container ? `${container} ${selector}` : selector;
       if (elements[k]) {
         setStatus('This key already belongs to another element. Check the spec.');
