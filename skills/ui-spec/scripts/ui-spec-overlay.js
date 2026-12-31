@@ -1028,8 +1028,8 @@ textarea{min-height:64px;resize:vertical}
 .rules{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
 .rules:empty{display:none}
 .rules li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;overflow-wrap:anywhere;gap:8px}
-.changes{margin-top:12px}.changes summary{cursor:pointer;color:var(--warn);margin-bottom:6px}
-.entry>span,.changes .entry div{white-space:pre-wrap}
+.changes{margin-top:12px}.also{margin-bottom:12px}summary{cursor:pointer;color:var(--warn);margin-bottom:6px}
+.entry>span,details .entry div{white-space:pre-wrap}
 .rules .editing{display:block;padding:0;border-color:var(--mute)}
 .bld{background:var(--soft);border-radius:10px;padding:10px;display:grid;gap:8px}
 .bl{font-size:12px;color:var(--mute);font-weight:600}
@@ -1297,9 +1297,9 @@ textarea{min-height:64px;resize:vertical}
   function writeBody(/** @type {string} */ html) {
     const focused = /** @type {HTMLTextAreaElement | null} */ (body.querySelector(':focus'));
     const { selectionStart, selectionEnd, scrollTop } = focused ?? {};
-    const expanded = body.querySelector('details[open]');
+    const expanded = [...body.querySelectorAll('details[open]')];
     body.innerHTML = trusted(html);
-    if (expanded) body.querySelector('details')?.toggleAttribute('open', true);
+    for (const { className } of expanded) body.querySelector(`.${className}`)?.toggleAttribute('open', true);
     if (!focused) return;
     const data = Object.entries(/** @type {Record<string, string>} */ (focused.dataset));
     const attributes = data.map(([name, value]) => `[data-${name}="${CSS.escape(value)}"]`);
@@ -1533,6 +1533,33 @@ textarea{min-height:64px;resize:vertical}
         .join('')}</ul></details>`;
   }
 
+  // Rules of both scopes apply together, so the user sees the others before writing one that contradicts them. These
+  // are the same elements that the prompt adds as context.
+  function viewOtherScope(/** @type {Item} */ it) {
+    const doc = active === projectDoc ? pageDoc : projectDoc;
+    const key = /** @type {string} */ (sel);
+    const matches = contextMatcher([{ doc: active, key, item: it }]);
+    const related = Object.entries(doc.state.elements).filter(
+      ([key, item]) => (item.rules.length || pendingCount(item)) && matches({ doc, key, item })
+    );
+    if (!related.length) return '';
+    const items = related.map(([, item]) => item);
+    const rules = items.reduce((total, item) => total + item.rules.length, 0),
+      pending = items.reduce((total, item) => total + pendingCount(item), 0);
+    const counts = [rules && plural(rules, 'rule'), pending && `${pending} pending`].filter(Boolean);
+    const rows = related.map(([key, item]) => {
+      const texts = [
+        ...item.rules.map(text => ['Rule', text]),
+        ...item.chat.map(text => ['Chat', text]),
+        ...changedFields(item.before).map(field => ['Pending change', field])
+      ];
+      return `<li class="entry"><div class="fh"><b>${esc(item.label || key)}</b></div>
+        ${texts.map(([kind = '', text = '']) => `<div><b>${kind}</b> · ${esc(text)}</div>`).join('')}</li>`;
+    });
+    return `<details class="also"><summary>Also in ${doc === projectDoc ? 'Project' : 'Page'} · ${counts.join(' · ')}</summary>
+      <ul class="rules">${rows.join('')}</ul></details>`;
+  }
+
   function descriptionTab(/** @type {Item} */ it) {
     return `<div class="f"><textarea id="description" aria-label="Description" data-f="description">${esc(it.description)}</textarea></div>
         <div class="brow">${PICK}${it.description ? editField('description', 'description') : ''}</div>`;
@@ -1581,6 +1608,7 @@ textarea{min-height:64px;resize:vertical}
       ${el ? '' : warning('Not on the page in its current state.')}
       ${el && !single(it.selector, scopeOf(it.view) ?? document) ? warning('Several elements match this selector and the outline marks the first one. Give each its own id or data-ui-id.') : ''}
       <label class="f"><span>Name for people</span><input data-f="label" value="${esc(it.label)}"></label>
+      ${viewOtherScope(it)}
       <div class="tabs">${tabButtons('tab', tabs, tab)}</div>
       ${content}
       ${viewChanges(it)}

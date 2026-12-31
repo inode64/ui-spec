@@ -2404,6 +2404,64 @@ class Overlay(unittest.TestCase):
                         expect(p.locator("#pay")).to_be_hidden()
                         p.emulate_media(media="screen")
 
+    def test_the_editor_shows_the_rules_and_tasks_of_the_other_scope(self):
+        page = read_spec(self.page_file)
+        page["elements"] = {
+            "send": {
+                "selector": "#pay",
+                "view": "#checkout",
+                "chat": ["Rename <b>it</b>"],
+                "before": {"description": "Old"},
+            },
+            "amount": {"selector": "#amount", "rules": ["Positive only"]},
+            "quiet": {"selector": "#discount", "description": "Only a description"},
+        }
+        project = read_spec(self.project_file)
+        project["elements"] = {
+            "shared": {"selector": "#pay", "label": "Buttons <i>", "rules": ["Use `bold`", "Never <hide>"]},
+            "send": {"selector": "#other", "chat": ["Same key"]},
+            "elsewhere": {"selector": "#pay", "view": "#other-view", "rules": ["Unrelated"]},
+            "discount": {"selector": "#discount", "description": "Nothing to follow"},
+        }
+        write_spec(self.page_file, page)
+        write_spec(self.project_file, project)
+        p = self.open()
+        also = p.locator(".also")
+        p.click("[data-k=send]")
+        expect(also.locator("summary")).to_have_text("Also in Project · 2 rules · 1 pending")
+        expect(also.locator("li")).to_have_count(2)
+        expect(also.locator("li").first).to_be_hidden()
+        also.locator("summary").click()
+        for text in ("Buttons <i>", "Rule · Use `bold`", "Rule · Never <hide>", "Chat · Same key"):
+            expect(also).to_contain_text(text)
+        expect(also).not_to_contain_text("Unrelated")
+        # Each block keeps its own state when the panel is written again.
+        p.click("[data-t=rules]")
+        expect(also).to_have_attribute("open", "")
+        self.assertIsNone(p.locator(".changes").get_attribute("open"))
+        also.locator("summary").click()
+        p.click(".changes summary")
+        p.click("[data-t=chat]")
+        self.assertIsNone(also.get_attribute("open"))
+        expect(p.locator(".changes")).to_have_attribute("open", "")
+        for key in ("amount", "quiet"):
+            p.click(".eh [data-act=list]")
+            p.click(f"[data-k={key}]")
+            expect(p.locator(".es")).to_be_visible()
+            expect(also).to_have_count(0)
+        # Reading the other scope is no edit.
+        expect(p.locator("[data-act=save]")).to_be_disabled()
+        p.click("#uispec-project")
+        p.click("[data-k=shared]")
+        expect(also.locator("summary")).to_have_text("Also in Page · 2 pending")
+        also.locator("summary").click()
+        expect(also).to_contain_text("Chat · Rename <b>it</b>")
+        expect(also).to_contain_text("Pending change · description")
+        p.click(".eh [data-act=list]")
+        p.click("[data-k=elsewhere]")
+        expect(p.locator(".es")).to_contain_text("#other-view")
+        expect(also).to_have_count(0)
+
     def test_create_shared_file_and_keep_both_sets_of_rules(self):
         shared = self.project_file
         shared.unlink()

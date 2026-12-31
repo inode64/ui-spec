@@ -35,6 +35,8 @@ elements:
 
 Choose **Page** to edit the current page alone. Save or discard edits before switching scopes.
 The inspector reads both documents together. Both sets of rules apply even when element keys match.
+When the other scope has rules or pending work for the element that you edit, **Also in Project** or
+**Also in Page** lists them above the tabs. It finds the same key or selector, in compatible views.
 Keep shared design requirements separate from page-specific ones. If rules conflict, ask the person
 who defined them. Apply a shared task once and clear it in the shared file after verification.
 
