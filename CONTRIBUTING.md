@@ -83,6 +83,10 @@ Edit shared format constants, default breakpoints and prompt instructions in
 in the inspector. `pnpm run lint` fails while that copy is out of date. The browser tests
 compare saved prompts with CLI output.
 
+The helper and the inspector each implement the file names, the stable selectors and the validation of
+documents. Add the edge cases of any change there to `tests/parity.json`. The Python tests and the browser
+suite both check every case in that file.
+
 Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
 and validators consistent. The inspector reports the package version in
 `UISpec.version`. YAML files and JSON imports require the integer `version: 1`.

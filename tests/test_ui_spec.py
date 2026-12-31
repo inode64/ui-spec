@@ -37,6 +37,23 @@ JSON_TYPE = "application/json"
 HANG_SECONDS = 60
 
 
+# Cases that the helper and the inspector must decide alike. browser.py reads them too.
+PARITY = json.loads(Path(__file__).with_name("parity.json").read_text(encoding="utf-8"))
+
+
+def parity_documents():
+    """Return the shared documents, each with its normalized form, and those that both sides reject."""
+
+    def around(element):
+        return {"version": 1, "page": "/cart", "elements": {"pay": element}}
+
+    documents, elements = PARITY["documents"], PARITY["elements"]
+    return (
+        [*documents["normalized"], *([around(old), around(new)] for old, new in elements["normalized"])],
+        [*documents["rejected"], *map(around, elements["rejected"])],
+    )
+
+
 def encode(spec):
     """Lay out a document as the server saves it."""
     return uispec.to_yaml(uispec.normalize(spec))
@@ -83,22 +100,25 @@ class Format(unittest.TestCase):
                 self.assertCountEqual(fields.__required_keys__ | fields.__optional_keys__, keys)
 
     def test_file_names(self):
-        cases = {
-            "@global": "@global.yaml",
-            "/global": "global.yaml",
-            "/": "index.yaml",
-            "/cart": "cart.yaml",
-            "/order-tracking/history/": "order-tracking_history.yaml",
-            "/../../outside/file": "_outside_file.yaml",
-            "/with-script.html": "with-script_html.yaml",
-            "/users/Peña": "users_Pe_a.yaml",
-            "/account/orders/:id": "account_orders_id.yaml",
-            "///": "index.yaml",
-            "/two ...///résumés/😀_x": "two_r_sum_s__x.yaml",
-        }
-        for page, name in cases.items():
+        for page, name in PARITY["file_names"].items():
             with self.subTest(page=page):
                 self.assertEqual(uispec.file_name(page), name)
+
+    def test_only_a_direct_id_is_stable(self):
+        for kind, selectors in PARITY["selectors"].items():
+            for selector in selectors:
+                with self.subTest(selector=selector):
+                    self.assertEqual(uispec.positional(selector), kind == "unstable")
+
+    def test_normalized_documents(self):
+        normalized, rejected = parity_documents()
+        for document, expected in normalized:
+            with self.subTest(document=document):
+                self.assertEqual(uispec.normalize(document), expected)
+                self.assertEqual(uispec.parse_yaml(uispec.to_yaml(expected)), expected)
+        for document in rejected:
+            with self.subTest(document=document), self.assertRaises(uispec.SpecError):
+                uispec.normalize(document)
 
     def test_round_trip_keeps_the_file_order(self):
         devices = {"mobile": "Stacked", "touch": "Opens on tap", "print": "Hidden"}
@@ -874,11 +894,6 @@ class Check(unittest.TestCase):
         self.assertIn("warning:", output)
         self.assertIn("id or data-ui-id", output)
         self.assertNotIn("positional selector", output)
-
-    def test_only_a_direct_id_is_stable(self):
-        for selector in (r"#\31 2\.files", '[data-ui-id="size"]', "#😀"):
-            self.assertFalse(uispec.positional(selector))
-            self.assertTrue(uispec.positional(selector + " > h3"))
 
 
 class Prompt(unittest.TestCase):

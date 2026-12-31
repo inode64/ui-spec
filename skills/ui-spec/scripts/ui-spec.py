@@ -133,8 +133,15 @@ NAME_UNSAFE = re.compile(r"[^a-zA-Z0-9_-]+")
 # Half of a surrogate pair cannot travel as UTF-8: the file would be written, but no reply could return it.
 SURROGATE = re.compile(r"[\ud800-\udfff]")
 # Escaped punctuation and leading digits belong to the ID, even when CSS.escape adds a space.
-CSS_ESCAPE = re.compile(r"\\(?:[\da-fA-F]{1,6} ?|.)")
+CSS_ESCAPE = re.compile(r"\\(?:[0-9a-fA-F]{1,6} ?|[^\n\r\f])")
 STABLE_SELECTOR = re.compile(r"#[\w\u0080-\U0010ffff-]+|\[data-ui-id=[^\]]+\]")
+
+
+# What JavaScript trims, so that both sides find the same text empty. Python also strips U+001C to U+001F and
+# U+0085, and leaves U+FEFF.
+JS_SPACE = "".join(
+    map(chr, (*range(9, 14), 32, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF))
+)
 
 
 class SpecError(ValueError):
@@ -313,8 +320,7 @@ def _before(value: object, key: str) -> Before:
 def _element(key: str, data: object) -> Element:
     raw = _mapping(data, f"element {key!r}", ELEMENT_KEYS)
     selector = _text(raw.get("selector"), f"{key}.selector")
-    # JavaScript also trims U+FEFF, so the inspector could not read a file that uses it as the whole text.
-    if not all(text.replace("\ufeff", "").strip() for text in (key, selector)):
+    if not all(text.strip(JS_SPACE) for text in (key, selector)):
         raise SpecError("every element needs a key and a selector")
     fields = {
         "selector": selector,
@@ -388,7 +394,7 @@ def to_yaml(spec: Spec) -> str:
 
 def positional(selector: str) -> bool:
     """Structural selectors can point to different elements after a reorder."""
-    return not STABLE_SELECTOR.fullmatch(CSS_ESCAPE.sub("_", selector.strip()))
+    return not STABLE_SELECTOR.fullmatch(CSS_ESCAPE.sub("_", selector.strip(JS_SPACE)))
 
 
 # ---------- server ----------

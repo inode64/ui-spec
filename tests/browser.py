@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_MS = 4000
 PHONE = {"width": 390, "height": 844}
 PAGE_REQUESTS = "**/ui-spec?page=*with-script*"
+# Cases that the helper and the inspector must decide alike. test_ui_spec.py reads them too.
+PARITY = json.loads((ROOT / "tests/parity.json").read_text(encoding="utf-8"))
 module = importlib.util.spec_from_file_location("ui_spec", ROOT / "skills/ui-spec/scripts/ui-spec.py")
 ui = importlib.util.module_from_spec(module)
 module.loader.exec_module(ui)
@@ -1948,6 +1950,74 @@ class Overlay(unittest.TestCase):
         text = p.locator(".mt")
         expect(text).to_have_value(prompt)
         self.assertTrue(text.evaluate("t => t.selectionStart === 0 && t.selectionEnd === t.value.length"))
+
+    def follow_route(self, **options):
+        """Open a page whose name in the inspector is whatever window.route holds."""
+        p = self.new_page()
+        p.add_init_script(
+            f"window.route = '/start'; window.UISpecConfig = {{page: () => route, ...{json.dumps(options)}}}"
+        )
+        p.goto(self.base + "/")
+        p.add_script_tag(path=str(ui.OVERLAY))
+        return p
+
+    def test_file_names_match_the_helper(self):
+        p = self.follow_route(ui=False)
+        for page, name in PARITY["file_names"].items():
+            with self.subTest(page=page):
+                prompt = p.evaluate("async page => { route = page; await UISpec.ready; return UISpec.prompt(); }", page)
+                self.assertIn(f"Page: `ui-spec/{name}`", prompt)
+
+    def test_stable_selectors_match_the_helper(self):
+        selectors = [(text, kind == "stable") for kind, texts in PARITY["selectors"].items() for text in texts]
+        elements = {f"case-{i}": {"selector": text} for i, (text, _) in enumerate(selectors)}
+        p = self.open("/", config={"seed": {"elements": elements}})
+        warned = p.evaluate("""() => {
+            const root = document.getElementById('uispec-host').shadowRoot;
+            return Object.keys(UISpec.data.elements).map(key => {
+                root.querySelector(`.row[data-k="${key}"]`).click();
+                const text = root.querySelector('.body').textContent;
+                root.querySelector('.body [data-act=list]').click();
+                return text.includes('no stable identifier');
+            });
+        }""")
+        for (selector, stable), warning in zip(selectors, warned, strict=True):
+            with self.subTest(selector=selector):
+                self.assertEqual(warning, not stable)
+
+    def test_documents_match_the_helper(self):
+        def around(element):
+            return {"version": 1, "page": "/cart", "elements": {"pay": element}}
+
+        documents, elements = PARITY["documents"], PARITY["elements"]
+        cases = [
+            *documents["normalized"],
+            *([around(old), around(new)] for old, new in elements["normalized"]),
+            *([document, None] for document in documents["rejected"]),
+            *([around(element), None] for element in elements["rejected"]),
+        ]
+        p = self.follow_route(ui=False)
+        for document, expected in cases:
+            # A browser copy that holds null counts as an absent one.
+            if document is None:
+                continue
+            with self.subTest(document=document):
+                # As text, because the transfer to the page would change a key such as __proto__.
+                error, data = p.evaluate(
+                    """async text => {
+                        route = '/start';
+                        await UISpec.ready;
+                        localStorage.setItem('uispec:v1:/cart', text);
+                        route = '/cart';
+                        await UISpec.ready;
+                        return [UISpec.error, JSON.stringify(UISpec.data)];
+                    }""",
+                    json.dumps(document),
+                )
+                if expected is None:
+                    self.assertIn("Could not read the browser copy", error or "")
+                else:
+                    self.assertEqual((error, json.loads(data)), (None, expected))
 
     def test_reject_invalid_documents_before_import_or_overwrite(self):
         p = self.open("/")

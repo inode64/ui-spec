@@ -53,6 +53,8 @@
 - Quote dates and numbers such as `1_000` in the exported YAML, so that YAML 1.1 readers keep them as text.
 - Leave hidden elements without a mark in Chrome 105 to 120 and Firefox 106 to 121.
 - Import a document whose `elements` field is null as one without elements, as the server reads it.
+- Reject text with half of a surrogate pair in an imported document or a browser copy. The server and `check`
+  already refused it.
 - Open the entry saved without a view when another one names a container of the same element by hand.
 
 ### Fixed in the commands
@@ -78,6 +80,8 @@
   process stayed behind and kept the port.
 - Reject a key or a selector made only of U+FEFF. The inspector could not open the file.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
+- Treat the same keys and selectors as empty, and the same selectors as stable, in `check` and in the inspector.
+  They disagreed about a few control characters and CSS escapes.
 - Leave `ui-spec.config.yaml` out of the documents that `check --dir .` and `clean --dir .` read. They took
   it for an invalid page.
 - Start the demo with `ui-spec --uv demo`, which ended in a Python usage error.

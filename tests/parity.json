@@ -1,0 +1,256 @@
+{
+  "file_names": {
+    "@global": "@global.yaml",
+    "/global": "global.yaml",
+    "/@global": "_global.yaml",
+    "/": "index.yaml",
+    "///": "index.yaml",
+    "/cart": "cart.yaml",
+    "//cart//": "cart.yaml",
+    "/order-tracking/history/": "order-tracking_history.yaml",
+    "/../../outside/file": "_outside_file.yaml",
+    "/with-script.html": "with-script_html.yaml",
+    "/a%20b": "a_20b.yaml",
+    "/_": "_.yaml",
+    "/.": "_.yaml",
+    "/a_./b": "a__b.yaml",
+    "/users/Peña": "users_Pe_a.yaml",
+    "/ñ": "_.yaml",
+    "/account/orders/:id": "account_orders_id.yaml",
+    "/two ...///résumés/😀_x": "two_r_sum_s__x.yaml",
+    "/a\u2028b": "a_b.yaml",
+    "/٣": "_.yaml",
+    "/\ufeffa": "_a.yaml"
+  },
+  "selectors": {
+    "stable": [
+      "#pay",
+      " #pay ",
+      "\ufeff#pay",
+      "#-",
+      "#a_b-c",
+      "#ñ",
+      "#😀",
+      "#\\😀",
+      "#pay\\.now",
+      "#\\31 2\\.files",
+      "#\\31 2",
+      "#\\1F600 x",
+      "#\\000031x",
+      "#a²",
+      "#a\\\u2028b",
+      "[data-ui-id=\"size\"]",
+      "[data-ui-id=\"a b > c\"]",
+      "[data-ui-id=size]",
+      "[data-ui-id=\"a\\]b\"]"
+    ],
+    "unstable": [
+      "pay",
+      "#",
+      "# pay",
+      "#pay b",
+      "#pay > b",
+      "#pay.now",
+      "#pay:hover",
+      "#pay,#total",
+      "#pay#total",
+      "#pay\nb",
+      "#pay\\\nb",
+      "#pay\\\rb",
+      "#\\31 2 b",
+      "#\\31  b",
+      "#a\\٣ b",
+      "\u0085#pay",
+      "\u001c#pay",
+      "[data-ui-id]",
+      "[data-ui-id=]",
+      "[data-ui-id=\"size\"] b",
+      "[data-ui-id=\"a]b\"]",
+      "[data-ui-view=\"size\"]",
+      "main > form > button:nth-of-type(2)"
+    ]
+  },
+  "documents": {
+    "normalized": [
+      [{ "version": 1, "page": "/cart" }, { "version": 1, "page": "/cart", "elements": {} }],
+      [
+        { "version": 1, "page": "/cart", "breakpoints": null, "elements": null },
+        { "version": 1, "page": "/cart", "elements": {} }
+      ],
+      [
+        { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600, "desktop": 960 }, "elements": {} },
+        { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600, "desktop": 960 }, "elements": {} }
+      ],
+      [
+        { "version": 1, "page": "/cart", "breakpoints": { "tablet": 1, "desktop": 9007199254740991 } },
+        { "version": 1, "page": "/cart", "breakpoints": { "tablet": 1, "desktop": 9007199254740991 }, "elements": {} }
+      ],
+      [
+        {
+          "version": 1,
+          "page": "/cart",
+          "elements": {
+            "10": { "selector": "#a" },
+            "2": { "selector": "#b" },
+            "__proto__": { "selector": "#c" },
+            "constructor": { "selector": "#d" },
+            "\u001c": { "selector": "\u0085" }
+          }
+        },
+        {
+          "version": 1,
+          "page": "/cart",
+          "elements": {
+            "10": { "selector": "#a" },
+            "2": { "selector": "#b" },
+            "__proto__": { "selector": "#c" },
+            "constructor": { "selector": "#d" },
+            "\u001c": { "selector": "\u0085" }
+          }
+        }
+      ]
+    ],
+    "rejected": [
+      null,
+      [],
+      "text",
+      { "page": "/cart" },
+      { "version": null, "page": "/cart" },
+      { "version": 2, "page": "/cart" },
+      { "version": "1", "page": "/cart" },
+      { "version": true, "page": "/cart" },
+      { "version": 1 },
+      { "version": 1, "page": null },
+      { "version": 1, "page": "" },
+      { "version": 1, "page": 1 },
+      { "version": 1, "page": "/cart", "extra": null },
+      { "version": 1, "page": "/cart", "__proto__": {} },
+      { "version": 1, "page": "/cart", "breakpoints": [] },
+      { "version": 1, "page": "/cart", "breakpoints": "" },
+      { "version": 1, "page": "/cart", "breakpoints": 0 },
+      { "version": 1, "page": "/cart", "breakpoints": false },
+      { "version": 1, "page": "/cart", "breakpoints": {} },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600, "desktop": 960, "mobile": 0 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": "600", "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": true, "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600.5, "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 0, "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": -1, "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 960, "desktop": 960 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 960, "desktop": 600 } },
+      { "version": 1, "page": "/cart", "breakpoints": { "tablet": 600, "desktop": 9007199254740992 } },
+      { "version": 1, "page": "/cart", "elements": [] },
+      { "version": 1, "page": "/cart", "elements": "" },
+      { "version": 1, "page": "/cart", "elements": false },
+      { "version": 1, "page": "/cart", "elements": { "pay": null } },
+      { "version": 1, "page": "/cart", "elements": { "pay": [] } },
+      { "version": 1, "page": "/cart", "elements": { "pay": "#pay" } },
+      { "version": 1, "page": "/cart", "elements": { "pay": {} } },
+      { "version": 1, "page": "/cart", "elements": { "": { "selector": "#pay" } } },
+      { "version": 1, "page": "/cart", "elements": { " \ufeff\u2028": { "selector": "#pay" } } },
+      { "version": 1, "page": "/cart", "elements": { "\ud800": { "selector": "#pay" } } }
+    ]
+  },
+  "elements": {
+    "normalized": [
+      [{ "selector": " #pay " }, { "selector": " #pay " }],
+      [
+        {
+          "selector": "#pay",
+          "view": null,
+          "label": null,
+          "description": null,
+          "breakpoints": null,
+          "devices": null,
+          "rules": null,
+          "chat": null
+        },
+        { "selector": "#pay" }
+      ],
+      [
+        { "selector": "#pay", "view": "", "label": "", "description": "", "devices": {}, "rules": [], "chat": [] },
+        { "selector": "#pay" }
+      ],
+      [
+        { "selector": "#pay", "label": " ", "description": "a\r\nb\u0007\u2028😀" },
+        { "selector": "#pay", "label": " ", "description": "a\r\nb\u0007\u2028😀" }
+      ],
+      [
+        { "selector": "#pay", "breakpoints": { "tablet": 600, "desktop": 960 } },
+        { "selector": "#pay", "breakpoints": { "tablet": 600, "desktop": 960 } }
+      ],
+      [
+        { "selector": "#pay", "devices": { "mobile": "Hidden", "tablet": "", "desktop": null } },
+        { "selector": "#pay", "devices": { "mobile": "Hidden" } }
+      ],
+      [{ "selector": "#pay", "devices": { "mobile": null } }, { "selector": "#pay" }],
+      [
+        { "selector": "#pay", "rules": ["", " a ", "a", "a"], "chat": ["b"] },
+        { "selector": "#pay", "rules": ["", " a ", "a", "a"], "chat": ["b"] }
+      ],
+      [
+        {
+          "selector": "#pay",
+          "before": { "description": null, "breakpoints": null, "devices": { "mobile": null, "print": " " } }
+        },
+        {
+          "selector": "#pay",
+          "before": { "description": null, "breakpoints": null, "devices": { "mobile": null, "print": " " } }
+        }
+      ],
+      [
+        {
+          "selector": "#pay",
+          "description": "New",
+          "before": { "breakpoints": { "tablet": 600, "desktop": 960 }, "description": "Old" }
+        },
+        {
+          "selector": "#pay",
+          "description": "New",
+          "before": { "description": "Old", "breakpoints": { "tablet": 600, "desktop": 960 } }
+        }
+      ]
+    ],
+    "rejected": [
+      { "selector": null },
+      { "selector": "" },
+      { "selector": "\t\u00a0" },
+      { "selector": "\ufeff" },
+      { "selector": 1 },
+      { "selector": "#\ud800" },
+      { "selector": "#pay", "unknown": null },
+      { "selector": "#pay", "view": 0 },
+      { "selector": "#pay", "label": false },
+      { "selector": "#pay", "description": [] },
+      { "selector": "#pay", "label": "\udc00" },
+      { "selector": "#pay", "breakpoints": {} },
+      { "selector": "#pay", "devices": [] },
+      { "selector": "#pay", "devices": "" },
+      { "selector": "#pay", "devices": false },
+      { "selector": "#pay", "devices": { "watch": null } },
+      { "selector": "#pay", "devices": { "mobile": 0 } },
+      { "selector": "#pay", "devices": { "mobile": "\ud800" } },
+      { "selector": "#pay", "rules": "" },
+      { "selector": "#pay", "rules": {} },
+      { "selector": "#pay", "rules": false },
+      { "selector": "#pay", "rules": [null] },
+      { "selector": "#pay", "rules": [1] },
+      { "selector": "#pay", "rules": ["\ud800"] },
+      { "selector": "#pay", "chat": [["a"]] },
+      { "selector": "#pay", "before": null },
+      { "selector": "#pay", "before": {} },
+      { "selector": "#pay", "before": [] },
+      { "selector": "#pay", "before": { "rules": ["Old"] } },
+      { "selector": "#pay", "before": { "description": "" } },
+      { "selector": "#pay", "before": { "description": 0 } },
+      { "selector": "#pay", "before": { "description": "\ud800" } },
+      { "selector": "#pay", "before": { "breakpoints": {} } },
+      { "selector": "#pay", "before": { "breakpoints": { "tablet": 600 } } },
+      { "selector": "#pay", "before": { "devices": null } },
+      { "selector": "#pay", "before": { "devices": {} } },
+      { "selector": "#pay", "before": { "devices": { "watch": null } } },
+      { "selector": "#pay", "before": { "devices": { "mobile": "" } } }
+    ]
+  }
+}

@@ -152,19 +152,20 @@
       if (!keys.includes(key)) throw new Error(`Unknown field ${key} in ${where}`);
     }
   }
+  // Half of a surrogate pair cannot travel as UTF-8, so the server and `check` reject it.
+  const isText = value => typeof value === 'string' && !/\p{Cs}/u.test(value);
   function textFields(value, keys, where) {
     return Object.fromEntries(
       keys.map(k => {
         const text = value?.[k] ?? '';
-        if (typeof text !== 'string') throw new Error(`Expected text for ${where}.${k}`);
+        if (!isText(text)) throw new Error(`Expected text for ${where}.${k}`);
         return [k, text];
       })
     );
   }
   function entryTexts(entries, where) {
     if (entries == null) return [];
-    if (!Array.isArray(entries) || entries.some(e => typeof e !== 'string'))
-      throw new Error(`Expected a list of strings for ${where}`);
+    if (!Array.isArray(entries) || !entries.every(isText)) throw new Error(`Expected a list of strings for ${where}`);
     return entries;
   }
   // Keep one entry per editable field in the panel. Only the document nests devices.
@@ -180,8 +181,7 @@
       for (const [device, old] of Object.entries(value.devices)) fields[`devices.${device}`] = old;
     }
     for (const [field, old] of Object.entries(fields)) {
-      if (old !== null && (typeof old !== 'string' || !old))
-        throw new Error(`Expected text or null for ${path}.${field}`);
+      if (old !== null && (!isText(old) || !old)) throw new Error(`Expected text or null for ${path}.${field}`);
     }
     if ('breakpoints' in value) fields.breakpoints = readBreakpoints(value.breakpoints);
     if (!Object.keys(fields).length) throw new Error(`Empty ${path}`);
@@ -189,7 +189,7 @@
   }
   function normalizeElement(key, it) {
     checkFields(it, ELEMENT_KEYS, key);
-    if (!key.trim() || typeof it.selector !== 'string' || !it.selector.trim())
+    if (![key, it.selector].every(text => isText(text) && text.trim()))
       throw new Error('Every element needs a key and a selector');
     if (it.devices != null) checkFields(it.devices, DEVICES, `${key}.devices`);
     return {
@@ -408,7 +408,7 @@
   }
   function stable(selector) {
     // Escaped punctuation and leading digits belong to the ID, even when CSS.escape adds a space.
-    const simple = selector.trim().replace(/\\(?:[\da-f]{1,6} ?|.)/gi, '_');
+    const simple = selector.trim().replace(/\\(?:[\da-f]{1,6} ?|[^\n\r\f])/gi, '_');
     return /^(?:#[\w\u0080-\uFFFF-]+|\[data-ui-id=[^\]]+\])$/.test(simple);
   }
 
