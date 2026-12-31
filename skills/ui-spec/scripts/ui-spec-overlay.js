@@ -1169,8 +1169,9 @@ textarea{min-height:64px;resize:vertical}
       height: `${rect.height + 2 * gap}px`
     });
   }
+  // A header with fixed contents has no height, and its mark at the edge of the window is still useful.
   const offscreen = (/** @type {DOMRect} */ r) =>
-    r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth;
+    r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
   const panel = $('.panel'),
     body = $('.body'),
     hl = $('.hl'),

@@ -1633,6 +1633,13 @@ class Overlay(unittest.TestCase):
         self.assertEqual(p.evaluate("localStorage['uispec:/']"), "unrelated")
         self.assertEqual(p.evaluate("localStorage['uispec:@global']"), "unrelated")
 
+    def test_mark_an_element_without_height_at_the_top_edge(self):
+        p = self.open("/", config={"seed": {"elements": {"top": {"selector": "#top", "chat": ["Add a logo"]}}}})
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <header id="top" style="position:absolute;top:0"><div style="position:fixed">Shop</div></header>`)""")
+        self.assertEqual(p.locator("#top").evaluate("el => el.getBoundingClientRect().bottom"), 0)
+        expect(p.locator(".mk button")).to_have_text("top")
+
     def test_half_of_a_surrogate_pair_does_not_block_the_page(self):
         half = "\ud83d"
         p = self.open("/")
