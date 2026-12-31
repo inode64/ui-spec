@@ -927,6 +927,26 @@ class Overlay(unittest.TestCase):
                 self.assertEqual(p.locator(".hl").bounding_box(), p.locator("main").bounding_box())
                 expect(tag).to_be_in_viewport()
 
+    def test_arrows_skip_a_wrapper_that_shows_nothing(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="first">First</div>
+            <div style="display:contents"> </div>
+            <div style="display:contents"><div style="display:contents"><dialog>Closed</dialog></div></div>
+            <div style="display:contents;visibility:hidden">Hidden</div>
+            <form id="form" style="display:contents"><input name="firstElementChild"></form>
+            <details>
+                <summary id="summary">Summary</summary>
+                <div style="display:contents"><p>Closed</p></div>
+            </details>`)""")
+        p.click("[data-act=inspect]")
+        # Nothing that shows follows the summary, so the arrow stays there.
+        for start, target in (("#first", "form#form"), ("#summary", "summary#summary")):
+            with self.subTest(start=start):
+                p.hover(start, position={"x": 5, "y": 5})
+                p.keyboard.press("ArrowRight")
+                self.assertEqual(p.locator(".hl-tag").text_content().split(" · ")[0], target)
+
     def test_arrows_reveal_an_offscreen_wrapper_without_a_box(self):
         p = self.open()
         p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `

@@ -1928,9 +1928,21 @@ textarea{min-height:64px;resize:vertical}
     true
   );
   // The pointer cannot reach a script, a hidden element or the inspector, so the arrows skip them too. An element with
-  // display: contents counts as hidden because it has no box, but its children do, and the up arrow stops there.
-  const reachable = (/** @type {Element} */ el) =>
-    el !== host && (visible(el) || getComputedStyle(el).display === 'contents');
+  // display: contents counts as hidden because it has no box, so what it shows decides. The up arrow stops there.
+  /**
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  function reachable(el) {
+    if (el === host) return false;
+    if (visible(el)) return true;
+    const { display, visibility } = getComputedStyle(el);
+    if (display !== 'contents') return false;
+    if (firstShown(relative(el, 'firstElementChild'), 'nextElementSibling')) return true;
+    return (
+      visibility === 'visible' && [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim())
+    );
+  }
   /**
    * @param {Element | null} el
    * @param {'nextElementSibling' | 'previousElementSibling'} side
