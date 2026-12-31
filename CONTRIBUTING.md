@@ -88,6 +88,17 @@ The helper and the inspector each implement the file names, the stable selectors
 documents. Add the edge cases of any change there to `tests/parity.json`. The Python tests and the browser
 suite both check every case in that file.
 
+Before you change a function that several places share, or make a validator stricter, look for every place that uses
+it and every way that data reaches it, and test those too. The browser suite has one test for each of these rules:
+
+- `test_arrows_keep_their_rules_in_every_layout` walks a page with the arrow keys and compares them with the pointer.
+  Add to `LAYOUTS` any layout that one of them handles wrong.
+- `test_every_way_in_repairs_or_rejects_half_of_a_surrogate_pair` sends the same text through every way in. Add any
+  new one to its table.
+
+When the same code needs a second correction, stop before the next one. Write down the rule that it has to meet and
+a test for that rule, not only for the case that failed.
+
 Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
 and validators consistent. The inspector reports the package version in
 `UISpec.version`. YAML files and JSON imports require the integer `version: 1`.
