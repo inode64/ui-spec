@@ -923,6 +923,9 @@ class Overlay(unittest.TestCase):
         ):
             p.keyboard.press(key)
             self.assertEqual(tag.text_content().split(" · ")[0], target, key)
+            if target in {"div#app", "div#inner"}:
+                self.assertEqual(p.locator(".hl").bounding_box(), p.locator("main").bounding_box())
+                expect(tag).to_be_in_viewport()
 
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()

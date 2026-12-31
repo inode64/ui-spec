@@ -1763,8 +1763,16 @@ textarea{min-height:64px;resize:vertical}
   // The window sees the host of a shadow tree as the target. A selector cannot reach inside either.
   const targetOf = (/** @type {any} */ { target }) =>
     target.nodeType === 1 && target !== document.documentElement ? target : null;
-  function showHl(/** @type {Element} */ el) {
+  function selectionRect(/** @type {Element} */ el) {
     const r = el.getBoundingClientRect();
+    if (r.width || r.height || getComputedStyle(el).display !== 'contents') return r;
+    // The wrapper has no box of its own. Its contents can include text as well as nested elements.
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  }
+  function showHl(/** @type {Element} */ el) {
+    const r = selectionRect(el);
     hl.hidden = false;
     hl.classList.toggle('pick', mode === 'pick');
     place(hl, r);
@@ -1938,7 +1946,7 @@ textarea{min-height:64px;resize:vertical}
   };
   // Borders and scrollbars belong to the box, but hide anything behind them. Even overflow:hidden can scroll in JS.
   function outOfView(/** @type {Element} */ el) {
-    const r = el.getBoundingClientRect();
+    const r = selectionRect(el);
     if (offscreen(r)) return true;
     for (let box = parentOf(el); box; box = parentOf(box)) {
       if (!/auto|scroll|hidden/.test(getComputedStyle(box).overflow)) continue;
