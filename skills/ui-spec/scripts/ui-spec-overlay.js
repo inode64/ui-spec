@@ -235,8 +235,15 @@
       if (!keys.includes(key)) throw new Error(`Unknown field ${key} in ${where}`);
     }
   }
-  // Half of a surrogate pair cannot travel as UTF-8, so the server and `check` reject it.
-  const isText = (/** @type {unknown} */ value) => typeof value === 'string' && !/\p{Cs}/u.test(value);
+  /**
+   * Half of a surrogate pair cannot travel as UTF-8, so the server and `check` reject it.
+   * @param {unknown} value
+   * @returns {value is string}
+   */
+  function isText(value) {
+    return typeof value === 'string' && !/\p{Cs}/u.test(value);
+  }
+  const repairText = (/** @type {string} */ text) => text.replace(/\p{Cs}/gu, '\ufffd');
   /**
    * @template {string} K
    * @param {Record<string, any> | null | undefined} value
@@ -520,7 +527,7 @@
     `[data-ui-${name}="${CSS.escape(value)}"]`;
   // Pages do repeat an id, and the first element that has it can be another one.
   const single = (/** @type {string} */ selector, scope = /** @type {ParentNode} */ (document)) =>
-    !!selector && scope.querySelectorAll(selector).length === 1;
+    !!selector && isText(selector) && scope.querySelectorAll(selector).length === 1;
   /**
    * @param {HTMLElement | SVGElement} target
    * @returns {string}
@@ -684,6 +691,11 @@
     }
   }
   const browserCopy = (/** @type {string} */ key) => stored(lsKey(key));
+  // Earlier versions saved half of a surrogate pair here, which JSON writes as an escape. The rest of the copy is good.
+  const repairCopy = (/** @type {string} */ json) =>
+    json.replace(/\\\\|(?:\\ud[89a-f][\da-f]{2})+/gi, part =>
+      part === '\\\\' ? part : repairText(JSON.parse(`"${part}"`))
+    );
   /**
    * @param {string} key
    * @returns {Source}
@@ -693,7 +705,7 @@
     try {
       validatePage();
       const stored = CFG.endpoint ? null : browserCopy(key);
-      return { file, stored, spec: JSON.parse(stored ?? 'null') };
+      return { file, stored, spec: JSON.parse(repairCopy(stored ?? 'null')) };
     } catch (error) {
       return { file, error };
     }
@@ -1819,7 +1831,7 @@ textarea{min-height:64px;resize:vertical}
     const exact = matches.filter(([, it]) => it.selector === selector);
     let [k] = exact.find(([, it]) => it.view === (container ?? '')) ?? exact[0] ?? matches[0] ?? [];
     if (k === undefined) {
-      k = [idOf(el), el.dataset?.uiId].find(v => v?.trim()) || selector;
+      k = [idOf(el), el.dataset?.uiId].find(v => isText(v) && v.trim()) || selector;
       if (elements[k]) k = container ? `${container} ${selector}` : selector;
       if (elements[k]) {
         setStatus('This key already belongs to another element. Check the spec.');
@@ -2145,7 +2157,7 @@ textarea{min-height:64px;resize:vertical}
     },
     'export': () => showModal('yaml'),
     'recover': () => {
-      showModal('import', browserCopy(active.key) || '');
+      showModal('import', repairCopy(browserCopy(active.key) || ''));
       mst('Review this browser copy. Only Save writes to the repository.');
     },
     'mclose': () => {
@@ -2232,7 +2244,8 @@ textarea{min-height:64px;resize:vertical}
     }
     if (!sel || !(t.dataset.b || t.dataset.f)) return;
     const [fields, key] = boxField(boxTarget(t));
-    fields[key] = t.value;
+    // The box keeps what was typed: a browser can insert an emoji in two steps.
+    fields[key] = repairText(t.value);
     if (t.dataset.b && editedItem().draft.edits[/** @type {keyof Edits} */ (t.dataset.b)]) {
       $('[data-act=apply-entry]').disabled = !t.value.trim();
     }

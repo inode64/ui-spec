@@ -1499,6 +1499,72 @@ class Overlay(unittest.TestCase):
         self.assertEqual(p.evaluate("localStorage['uispec:/']"), "unrelated")
         self.assertEqual(p.evaluate("localStorage['uispec:@global']"), "unrelated")
 
+    def test_half_of_a_surrogate_pair_does_not_block_the_page(self):
+        half = "\ud83d"
+        p = self.open("/")
+
+        def reopen():
+            p.reload()
+            p.add_script_tag(path=str(ui.OVERLAY))
+            p.evaluate("UISpec.open(); UISpec.ready")
+            self.assertIsNone(p.evaluate("UISpec.error"))
+
+        def write(field, text):
+            p.locator(field).evaluate(
+                """(box, text) => {
+                    box.value = JSON.parse(text);
+                    box.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+                }""",
+                json.dumps(text),
+            )
+
+        # Neither an id nor data-ui-id can be the key or the selector with that text.
+        p.evaluate(
+            """half => {
+                const pay = document.getElementById('pay');
+                pay.id = pay.dataset.uiId = 'pay' + JSON.parse(half);
+            }""",
+            json.dumps(half),
+        )
+        self.inspect(p, "form button")
+        expect(p.locator(".es")).to_contain_text("button")
+        write("[data-f=description]", f"Half {half}, whole 😀")
+        p.click("[data-t=rules]")
+        write("[data-b=rules]", f"Rule {half}")
+        p.click("[data-act=add-rules]")
+        self.save(p, "Saved in this browser")
+        reopen()
+        [item] = p.evaluate("Object.values(UISpec.data.elements)")
+        self.assertEqual(item["description"], "Half \ufffd, whole 😀")
+        self.assertEqual(item["rules"], ["Rule \ufffd"])
+        # A copy of an earlier version, with text that only looks like the escape and a whole emoji written as two.
+        copy = {
+            "version": 1,
+            "page": "/",
+            "elements": {
+                f"a{half}": {"selector": "#amount", "label": f"{half}😀{half}", "rules": ["Print \\ud83d", "\\"]}
+            },
+        }
+        p.evaluate("copy => localStorage.setItem('uispec:v1:/', copy)", json.dumps(copy))
+        reopen()
+        expected = {"a\ufffd": {"selector": "#amount", "label": "\ufffd😀\ufffd", "rules": ["Print \\ud83d", "\\"]}}
+        self.assertEqual(p.evaluate("UISpec.data.elements"), expected)
+        expect(p.locator("[data-act=save]")).to_be_disabled()
+        p.click(".list .row")
+        p.fill("[data-f=label]", "Amount")
+        self.save(p, "Saved in this browser")
+        # The same copy can go to the repository.
+        p.evaluate("copy => localStorage.setItem('uispec:v1:/', JSON.stringify(JSON.parse(copy)))", json.dumps(copy))
+        p.reload()
+        p.evaluate("endpoint => window.UISpecConfig = {endpoint}", self.api + ui.SPEC_PATH)
+        p.add_script_tag(path=str(ui.OVERLAY))
+        p.evaluate("UISpec.open(); UISpec.ready")
+        p.click("[data-act=recover]")
+        p.click("[data-act=imp-merge]")
+        p.click("[data-act=mclose]")
+        self.save(p)
+        self.assertEqual(read_spec(self.specs / "index.yaml")["elements"]["a\ufffd"]["label"], "\ufffd😀\ufffd")
+
     def test_only_selector_widths_in_browser_storage(self):
         p = self.open("/", viewport={"width": 820, "height": 900}, has_touch=True)
         p.tap("[data-act=inspect]")
@@ -2121,9 +2187,16 @@ class Overlay(unittest.TestCase):
             *([document, None] for document in documents["rejected"]),
             *([around(element), None] for element in elements["rejected"]),
         ]
-        p = self.follow_route(ui=False)
+        # Through the reply of a server, because the inspector repairs some text of a browser copy.
+        p = self.follow_route(ui=False, endpoint=self.api + ui.SPEC_PATH)
+        p.evaluate("""() => {
+            window.fetch = async url => {
+                const spec = url.searchParams.get('page') === '/cart' ? window.reply : 'null';
+                return new Response(`{"revision": "1", "spec": ${spec}}`);
+            };
+        }""")
         for document, expected in cases:
-            # A browser copy that holds null counts as an absent one.
+            # A reply that holds null stands for an absent file.
             if document is None:
                 continue
             with self.subTest(document=document):
@@ -2132,7 +2205,7 @@ class Overlay(unittest.TestCase):
                     """async text => {
                         route = '/start';
                         await UISpec.ready;
-                        localStorage.setItem('uispec:v1:/cart', text);
+                        window.reply = text;
                         route = '/cart';
                         await UISpec.ready;
                         return [UISpec.error, JSON.stringify(UISpec.data)];
@@ -2140,7 +2213,7 @@ class Overlay(unittest.TestCase):
                     json.dumps(document),
                 )
                 if expected is None:
-                    self.assertIn("Could not read the browser copy", error or "")
+                    self.assertIn("Could not read UI Spec", error or "")
                 else:
                     self.assertEqual((error, json.loads(data)), (None, expected))
 
