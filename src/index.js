@@ -1,5 +1,6 @@
 /** @import { UISpec, UISpecOptions } from '@inode64/ui-spec' */
 
+/** @type {Promise<unknown> | undefined} */
 let loading;
 
 /**

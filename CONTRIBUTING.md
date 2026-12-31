@@ -44,7 +44,8 @@ Python 3.10 in strict mode, with the settings in `mypy.ini`, so every function t
 types. TypeScript compiles `tests/types.ts`, which uses the published declarations through the
 package name, with the settings in `tsconfig.json`. With those in `tsconfig.browser.json` it also
 reads the inspector, the extension bridge and `src/index.js`, whose JSDoc types come from the same
-declarations. A parameter without a type stays unchecked there. Neither reads the launcher, the
+declarations. Every parameter there needs a type, and the internal structures of the inspector, such as `Item` and
+`Doc`, are the `@typedef` blocks at the start of its model section. Neither reads the launcher, the
 demo scripts or the other tests.
 
 `package.json` pins Biome and TypeScript. `requirements-dev.txt` pins the other tools, so run

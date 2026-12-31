@@ -8,7 +8,7 @@ const { runtime } = globalThis.chrome;
 const auth =
   /\/(?:login|log-in|signin|sign-in|register|signup|sign-up|logout|oidc|oauth2?|sso|2fa|mfa|totp|reset-password)(?:\/|$)/i;
 
-function allowed(url) {
+function allowed(/** @type {URL | Location} */ url) {
   if (!origins.includes(url.origin)) return false;
   let path;
   try {
@@ -26,7 +26,7 @@ function service() {
   runtime.onInstalled.addListener(() => fetch(`${endpoint}/ready`, { ...options, headers }));
   runtime.onMessage.addListener(({ page, revision, body }, sender, reply) => {
     // After pushState, sender.url can still name the login document. The content script checks the live path.
-    if (sender.id !== runtime.id || sender.frameId !== 0 || !origins.includes(sender.origin)) return false;
+    if (sender.id !== runtime.id || sender.frameId !== 0 || !origins.includes(sender.origin ?? '')) return false;
     const url = new URL(endpoint);
     url.searchParams.set('page', page);
     /** @type {RequestInit} */
@@ -44,12 +44,18 @@ function service() {
   });
 }
 
+/**
+ * @param {URL} url
+ * @param {RequestInit} options
+ */
 async function request(url, options) {
   if (!allowed(location)) throw new Error('Inspector disabled on this page');
+  const parameter = (/** @type {string} */ name) => url.searchParams.get(name) ?? '';
   const { status, body } = await runtime.sendMessage({
-    page: url.searchParams.get('page'),
-    revision: url.searchParams.get('revision'),
-    body: options.body
+    page: parameter('page'),
+    revision: parameter('revision'),
+    // The inspector sends its document as text.
+    body: /** @type {string | undefined} */ (options.body)
   });
   return new Response(body, { status });
 }
@@ -63,11 +69,11 @@ function siteMenu() {
   current.disabled = current.hidden = true;
   menu.append(current);
   // Actions on the live site are real, so the list tells it apart from a development server.
-  for (const [label, list] of [
-    ['Browser', sites.browser],
-    ['Development', sites.development]
+  for (const { label, list = [] } of [
+    { label: 'Browser', list: sites.browser },
+    { label: 'Development', list: sites.development }
   ]) {
-    if (!list?.length) continue;
+    if (!list.length) continue;
     const group = document.createElement('optgroup');
     group.label = label;
     group.append(...list.map(site => new Option(site)));
@@ -103,9 +109,9 @@ function inspect() {
   // Chromium match patterns do not distinguish ports. Check the exact origin before mounting.
   if (!origins.includes(location.origin)) return;
   const findHost = () => document.getElementById('uispec-host');
-  let host;
+  let host = /** @type {HTMLElement | null} */ (null);
   // The panel that the page includes. The dialog of a web component can hide it from the document later.
-  let other;
+  let other = /** @type {HTMLElement | null} */ (null);
   function update() {
     const enabled = allowed(location);
     if (!host) other ??= findHost();
@@ -118,7 +124,7 @@ function inspect() {
       const menu = addresses.length > 1 && siteMenu();
       globalThis.startOverlay(request);
       host = findHost();
-      if (menu) host.shadowRoot.querySelector('.ph').append(menu);
+      if (menu) host?.shadowRoot?.querySelector('.ph')?.append(menu);
       if (panel === 'open') /** @type {UISpec} */ (window.UISpec).open();
     }
   }

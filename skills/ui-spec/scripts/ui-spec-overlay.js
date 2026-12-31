@@ -26,7 +26,7 @@
  *   UISpec.prompt(key)   only this element's tasks in the active scope
  *   UISpec.data, UISpec.project, UISpec.yaml()
  */
-/** @import { Spec, SpecElement, UISpec, UISpecOptions } from '@inode64/ui-spec' */
+/** @import { Before, Breakpoints, Device, Spec, SpecElement, SpecInput, UISpec, UISpecOptions } from '@inode64/ui-spec' */
 (() => {
   'use strict';
   if (window.UISpec) return;
@@ -70,8 +70,64 @@
 
   /* ---------- model ---------- */
 
+  /**
+   * The value of an editable field: text, widths or null when it is absent.
+   * @typedef {string | Breakpoints | null} FieldValue
+   */
+  /**
+   * What the user has typed and not yet added or applied. `edits` holds the open row of a list.
+   * @typedef {{ index: number, text: string }} EntryEdit
+   * @typedef {{ rules?: EntryEdit, chat?: EntryEdit }} Edits
+   * @typedef {{ rules: string, chat: string, breakpoints?: Breakpoints, edits: Edits }} Draft
+   */
+  /**
+   * An element as the panel edits it. Every field is present, and `before` names a device as `devices.mobile`.
+   * @typedef {object} Item
+   * @property {Draft} draft
+   * @property {string} selector
+   * @property {string} view
+   * @property {string} label
+   * @property {string} description
+   * @property {Breakpoints | null} breakpoints
+   * @property {Record<Device, string>} devices
+   * @property {string[]} rules
+   * @property {Record<string, FieldValue>} before
+   * @property {string[]} chat
+   * @property {boolean} [transient] Selected and never saved, so it disappears if it stays empty.
+   */
+  /**
+   * @typedef {object} State
+   * @property {string} page
+   * @property {Breakpoints | null} breakpoints
+   * @property {{ breakpoints?: Breakpoints }} draft
+   * @property {Record<string, Item>} elements
+   */
+  /**
+   * A document of the server or of this browser before it is read.
+   * @typedef {object} Source
+   * @property {any} [spec]
+   * @property {string | null | undefined} [file]
+   * @property {string} [revision] Only with a server.
+   * @property {string | null} [stored] The text of the browser copy.
+   * @property {any} [error]
+   */
+  /**
+   * The project or the page: what the panel shows and what the last read or save left.
+   * @typedef {object} Doc
+   * @property {string} key
+   * @property {string} file
+   * @property {string | undefined} revision
+   * @property {string | null | undefined} stored
+   * @property {State} state
+   * @property {Spec} saved
+   * @property {string} base `saved` as text, to detect unsaved edits.
+   * @property {string} [error]
+   */
+  /** @typedef {{ doc: Doc, key: string, item: Item }} Entry */
+
   // Mobile, tablet and desktop follow the breakpoints. Touch is any screen without hover and print the printed
   // page, whatever the width.
+  /** @type {Record<Device, string>} */
   const DEVICE = {
     mobile: 'Mobile',
     tablet: 'Tablet',
@@ -79,13 +135,21 @@
     touch: 'Touch',
     print: 'Print'
   };
-  const DEVICES = Object.keys(DEVICE);
-  const WIDTHS = Object.keys(DEFAULT_BREAKPOINTS);
+  const DEVICES = /** @type {Device[]} */ (Object.keys(DEVICE));
+  const WIDTHS = /** @type {(keyof Breakpoints)[]} */ (Object.keys(DEFAULT_BREAKPOINTS));
   const WIDTH_ERROR = 'Use whole widths in pixels with 0 < tablet < desktop.';
-  const sameWidths = (a, b) => WIDTHS.every(k => a[k] === b[k]);
+  const sameWidths = (/** @type {Breakpoints} */ a, /** @type {Breakpoints} */ b) => WIDTHS.every(k => a[k] === b[k]);
+  /**
+   * @param {Record<string, any>} b
+   * @returns {b is Breakpoints}
+   */
   function validWidths(b) {
     return WIDTHS.every(k => Number.isSafeInteger(b[k])) && 0 < b.tablet && b.tablet < b.desktop;
   }
+  /**
+   * @param {unknown} raw
+   * @returns {Breakpoints | null}
+   */
   function readBreakpoints(raw) {
     if (raw == null) return null;
     checkFields(raw, WIDTHS, 'breakpoints');
@@ -93,9 +157,18 @@
     return { ...raw };
   }
   const defaultWidths = readBreakpoints(CFG.breakpoints) || DEFAULT_BREAKPOINTS;
-  // Resolve inherited widths without persisting an override.
+  /**
+   * Resolve inherited widths without persisting an override.
+   * @param {{ page: string, breakpoints?: Breakpoints | null }} state
+   * @param {{ breakpoints?: Breakpoints | null }} [item]
+   * @returns {Breakpoints}
+   */
   const breakpointsFor = (state, item) =>
     item?.breakpoints || state.breakpoints || (state.page !== PROJECT && projectDoc.state.breakpoints) || defaultWidths;
+  /**
+   * @param {Breakpoints} widths
+   * @returns {Record<Device, string>}
+   */
   function deviceRanges({ tablet, desktop }) {
     return {
       mobile: `< ${tablet}px`,
@@ -105,9 +178,9 @@
       print: 'printed page'
     };
   }
-  function describeWidths(b) {
+  function describeWidths(/** @type {Breakpoints} */ b) {
     const range = deviceRanges(b);
-    return ['mobile', ...WIDTHS].map(k => `${k} ${range[k]}`).join(' · ');
+    return /** @type {Device[]} */ (['mobile', ...WIDTHS]).map(k => `${k} ${range[k]}`).join(' · ');
   }
   // The browser suite compares it with the version in package.json.
   const PACKAGE_VERSION = '1.1.0';
@@ -120,7 +193,7 @@
     if (!page.startsWith('/') || /[\p{Cc}\p{Cs}]/u.test(page) || new TextEncoder().encode(page).length > PAGE_LIMIT)
       throw new Error(`Use a path starting with /, without control characters and up to ${PAGE_LIMIT} UTF-8 bytes.`);
   }
-  const slug = p =>
+  const slug = (/** @type {string} */ p) =>
     p === PROJECT
       ? PROJECT
       : String(p)
@@ -140,12 +213,22 @@
   let page = currentPage();
 
   const TOP_KEYS = ['version', 'page', 'breakpoints', 'elements'];
-  const TEXT_FIELDS = ['view', 'label', 'description'];
+  const TEXT_FIELDS = /** @type {const} */ (['view', 'label', 'description']);
   const ELEMENT_KEYS = ['selector', ...TEXT_FIELDS, 'breakpoints', 'devices', 'rules', 'before', 'chat'];
   const CHANGE_FIELDS = ['description', 'breakpoints', ...DEVICES.map(d => `devices.${d}`)];
+  /**
+   * @param {unknown} value
+   * @returns {value is Record<string, any>}
+   */
   function isMapping(value) {
     return !!value && typeof value === 'object' && !Array.isArray(value);
   }
+  /**
+   * @param {unknown} value
+   * @param {readonly string[]} keys
+   * @param {string} where
+   * @returns {asserts value is Record<string, any>}
+   */
   function checkFields(value, keys, where) {
     if (!isMapping(value)) throw new Error(`Expected an object for ${where}`);
     for (const key of Object.keys(value)) {
@@ -153,27 +236,44 @@
     }
   }
   // Half of a surrogate pair cannot travel as UTF-8, so the server and `check` reject it.
-  const isText = value => typeof value === 'string' && !/\p{Cs}/u.test(value);
+  const isText = (/** @type {unknown} */ value) => typeof value === 'string' && !/\p{Cs}/u.test(value);
+  /**
+   * @template {string} K
+   * @param {Record<string, any> | null | undefined} value
+   * @param {readonly K[]} keys
+   * @param {string} where
+   */
   function textFields(value, keys, where) {
-    return Object.fromEntries(
+    const fields = Object.fromEntries(
       keys.map(k => {
         const text = value?.[k] ?? '';
         if (!isText(text)) throw new Error(`Expected text for ${where}.${k}`);
         return [k, text];
       })
     );
+    return /** @type {Record<K, string>} */ (fields);
   }
+  /**
+   * @param {any} entries
+   * @param {string} where
+   * @returns {string[]}
+   */
   function entryTexts(entries, where) {
     if (entries == null) return [];
     if (!Array.isArray(entries) || !entries.every(isText)) throw new Error(`Expected a list of strings for ${where}`);
     return entries;
   }
-  // Keep one entry per editable field in the panel. Only the document nests devices.
+  /**
+   * Keep one entry per editable field in the panel. Only the document nests devices.
+   * @param {unknown} value
+   * @param {string} key
+   */
   function readBefore(value, key) {
-    if (value === undefined) return {};
+    /** @type {Item['before']} */
+    const fields = {};
+    if (value === undefined) return fields;
     const path = `${key}.before`;
     checkFields(value, ['description', 'devices', 'breakpoints'], path);
-    const fields = {};
     if ('description' in value) fields.description = value.description;
     if ('devices' in value) {
       checkFields(value.devices, DEVICES, `${path}.devices`);
@@ -187,6 +287,11 @@
     if (!Object.keys(fields).length) throw new Error(`Empty ${path}`);
     return fields;
   }
+  /**
+   * @param {string} key
+   * @param {unknown} it
+   * @returns {Item}
+   */
   function normalizeElement(key, it) {
     checkFields(it, ELEMENT_KEYS, key);
     if (![key, it.selector].every(text => isText(text) && text.trim()))
@@ -203,6 +308,10 @@
       chat: entryTexts(it.chat, `${key}.chat`).slice()
     };
   }
+  /**
+   * @param {any} d
+   * @returns {State}
+   */
   function normalize(d) {
     if (d?.version !== SPEC_VERSION) throw new Error(`UI Spec version must be ${SPEC_VERSION}`);
     checkFields(d, TOP_KEYS, 'UI Spec');
@@ -213,10 +322,12 @@
     for (const [key, raw] of Object.entries(entries)) elements[key] = normalizeElement(key, raw);
     return { page: d.page, breakpoints: readBreakpoints(d.breakpoints), draft: {}, elements };
   }
-  const hasDevices = it => DEVICES.some(x => it.devices[x]);
-  const pickFilled = (source, keys) => Object.fromEntries(keys.filter(k => source[k]).map(k => [k, source[k]]));
+  const hasDevices = (/** @type {Item} */ it) => DEVICES.some(x => it.devices[x]);
+  /** @type {<K extends string>(source: Record<K, string>, keys: readonly K[]) => Partial<Record<K, string>>} */
+  const pickFilled = (source, keys) =>
+    /** @type {typeof source} */ (Object.fromEntries(keys.filter(k => source[k]).map(k => [k, source[k]])));
   // Inspecting a new target is transient. A selector already present in a file is meaningful on its own.
-  const isEmpty = it =>
+  const isEmpty = (/** @type {Item} */ it) =>
     it.transient &&
     !it.label &&
     !it.description &&
@@ -224,29 +335,47 @@
     !hasDevices(it) &&
     !it.rules.length &&
     !it.chat.length;
-  const hasDraft = ({ draft }) =>
+  const hasDraft = (/** @type {Item} */ { draft }) =>
     !!(draft.rules || draft.chat || draft.breakpoints || draft.edits.rules || draft.edits.chat);
 
   // A CSS escape can include punctuation or a hex code and its terminating whitespace.
   // Keep the entire ID and backtick spans out of prose normalization.
   const LITERAL_TEXT = /(`[^`]*`|#(?:[\w-]|[^\p{ASCII}\s]|\\(?:[\da-f]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\n\r\f]))+)/iu;
-  function comparable(text) {
+  function comparable(/** @type {string} */ text) {
     return text
       .trim()
       .split(LITERAL_TEXT)
       .map((part, i) => (i % 2 ? part : part.normalize('NFC').replace(/\s+/gu, ' ').toLowerCase()))
       .join('');
   }
+  /**
+   * Find the object that holds a field, and its name there. Without devices that object is undefined.
+   * @param {Record<string, any>} item
+   * @param {string} field
+   * @returns {[Record<string, any>, string]}
+   */
   function fieldSlot(item, field) {
-    const [name, device] = field.split('.');
+    const [name = '', device] = field.split('.');
     return device ? [item.devices, device] : [item, name];
   }
+  /**
+   * @param {Record<string, any>} item
+   * @param {string} field
+   * @returns {FieldValue}
+   */
   function fieldValue(item, field) {
     const [fields, name] = fieldSlot(item, field);
     return fields?.[name] || null;
   }
-  const preparedValue = (value, saved) => (typeof value === 'string' && value !== saved ? value.trim() : value);
+  const preparedValue = (/** @type {FieldValue} */ value, /** @type {FieldValue} */ saved) =>
+    typeof value === 'string' && value !== saved ? value.trim() : value;
 
+  /**
+   * @param {Spec} base
+   * @param {State} state
+   * @param {string} key
+   * @param {Item} source
+   */
   function prepareElement(base, state, key, source) {
     const previous = base.elements[key] ?? {};
     const before = { ...source.before };
@@ -259,20 +388,25 @@
       // Do not clear an existing request when saving an unrelated edit.
       if (saved === current) continue;
       // An explicit null remembers that the field was absent before the first save.
-      const old = Object.hasOwn(before, field) ? before[field] : saved;
+      const old = (Object.hasOwn(before, field) ? before[field] : saved) ?? null;
       let reverted;
       if (field === 'breakpoints') {
-        if (saved && current && sameWidths(saved, current)) continue;
-        const original = old || breakpointsFor(base);
+        const [was, now, first] = [saved, current, old].map(value => /** @type {Breakpoints | null} */ (value));
+        if (was && now && sameWidths(was, now)) continue;
+        const original = first || breakpointsFor(base);
         const target = breakpointsFor(state, item);
         reverted = old === current || sameWidths(original, target);
-      } else reverted = comparable(old || '') === comparable(current || '');
+      } else reverted = comparable(String(old ?? '')) === comparable(String(current ?? ''));
       if (reverted) delete before[field];
       else before[field] = old;
     }
     return item;
   }
   // Preview the next save without changing input values or acknowledging pending work.
+  /**
+   * @param {Doc} doc
+   * @returns {State}
+   */
   function preparedState(doc) {
     const elements = Object.create(null);
     for (const [key, item] of Object.entries(doc.state.elements)) {
@@ -281,8 +415,10 @@
     return { ...doc.state, elements };
   }
   // Use the same order for serialization, the panel and prompts, regardless of edit order.
-  const changedFields = before => CHANGE_FIELDS.filter(field => Object.hasOwn(before, field));
-  function writeBefore(fields) {
+  const changedFields = (/** @type {Item['before']} */ before) =>
+    CHANGE_FIELDS.filter(field => Object.hasOwn(before, field));
+  function writeBefore(/** @type {Item['before']} */ fields) {
+    /** @type {Before} */
     const before = {};
     for (const field of changedFields(fields)) {
       if (field.startsWith('devices.')) before.devices ??= {};
@@ -291,7 +427,7 @@
     }
     return before;
   }
-  const pendingCount = it => it.chat.length + Object.keys(it.before).length;
+  const pendingCount = (/** @type {Item} */ it) => it.chat.length + Object.keys(it.before).length;
 
   /** @returns {Spec} */
   function exportObj(st = preparedState(active)) {
@@ -319,8 +455,8 @@
   // A YAML reader rejects control characters or takes them for line breaks, even inside quotes, and JSON.stringify
   // leaves those from U+007F on as they are.
   const CONTROL = /[\p{Cc}\u2028\u2029\ufffe\uffff]|\p{Cs}/gu;
-  const escapeControl = c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`;
-  function scalar(v) {
+  const escapeControl = (/** @type {string} */ c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`;
+  function scalar(/** @type {unknown} */ v) {
     if (v === null) return 'null';
     if (typeof v === 'number') return String(v);
     const s = String(v);
@@ -337,22 +473,26 @@
   }
   // A YAML reader stops looking for the colon of a key after this many characters, unless ? introduces the key.
   const SIMPLE_KEY_LIMIT = 1024;
-  function yamlKey(k, ind) {
+  function yamlKey(/** @type {string} */ k, /** @type {string} */ ind) {
     const key = scalar(k);
     return key.length > SIMPLE_KEY_LIMIT ? `? ${key}\n${ind}:` : `${key}:`;
   }
+  /**
+   * @param {unknown} v
+   * @returns {string}
+   */
   function yaml(v, ind = '') {
     if (Array.isArray(v)) return v.length ? v.map(x => `\n${ind}- ${scalar(x)}`).join('') : ' []';
     if (!isMapping(v)) return ` ${scalar(v)}`;
     const keys = Object.keys(v);
     return keys.length ? keys.map(k => `\n${ind}${yamlKey(k, ind)}${yaml(v[k], `${ind}  `)}`).join('') : ' {}';
   }
-  const toYAML = d =>
+  const toYAML = (/** @type {Spec} */ d) =>
     `# UI Spec: ${d.page.replace(CONTROL, escapeControl)}\n# rules = permanent instructions · chat and before = pending requests${yaml(d)}\n`;
 
   /* ---------- DOM: visibility and selectors ---------- */
 
-  function visible(el) {
+  function visible(/** @type {Element | null} */ el) {
     if (!el?.isConnected) return false;
     // Chrome 105 to 120 and Firefox 106 to 121 only know these first names of the options, which stay valid.
     if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
@@ -361,7 +501,7 @@
     if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
     return el.getClientRects().length > 0;
   }
-  const scopeOf = view => (view ? document.querySelector(view) : document);
+  const scopeOf = (/** @type {string | null | undefined} */ view) => (view ? document.querySelector(view) : document);
   /** @param {{ selector: string, view?: string }} target */
   function find({ selector, view }) {
     try {
@@ -372,18 +512,26 @@
   }
   // A form returns its field named id or children instead of its own property.
   const idOf = (/** @type {Element} */ el) => el.getAttribute('id');
-  const idSelector = id => `#${CSS.escape(id)}`;
-  const dataSelector = (name, value) => `[data-ui-${name}="${CSS.escape(value)}"]`;
+  function idSelector(/** @type {Element} */ el) {
+    const id = idOf(el);
+    return id ? `#${CSS.escape(id)}` : '';
+  }
+  const dataSelector = (/** @type {string} */ name, /** @type {string} */ value) =>
+    `[data-ui-${name}="${CSS.escape(value)}"]`;
   // Pages do repeat an id, and the first element that has it can be another one.
-  const single = (selector, scope = /** @type {ParentNode} */ (document)) =>
+  const single = (/** @type {string} */ selector, scope = /** @type {ParentNode} */ (document)) =>
     !!selector && scope.querySelectorAll(selector).length === 1;
-  /** @returns {string} */
-  function cssPath(el, scope = /** @type {ParentNode} */ (document)) {
-    const uiId = el.dataset?.uiId && dataSelector('id', el.dataset.uiId);
-    if (!single(idOf(el) && idSelector(idOf(el)), scope) && single(uiId, scope)) return uiId;
+  /**
+   * @param {HTMLElement | SVGElement} target
+   * @returns {string}
+   */
+  function cssPath(target, scope = /** @type {ParentNode} */ (document)) {
+    const uiId = target.dataset?.uiId ? dataSelector('id', target.dataset.uiId) : '';
+    if (!single(idSelector(target), scope) && single(uiId, scope)) return uiId;
     const parts = [];
+    let el = /** @type {Element | null} */ (target);
     while (el && el.nodeType === 1 && el !== document.documentElement) {
-      const path = idOf(el) ? [idSelector(idOf(el)), ...parts].join(' > ') : '';
+      const path = idOf(el) ? [idSelector(el), ...parts].join(' > ') : '';
       if (single(path, scope)) return path;
       // SVG names such as foreignObject keep their case and a name such as o:p needs an escape.
       let s = CSS.escape(el.localName);
@@ -400,13 +548,13 @@
   // A view is a part of the page shown on its own: a tab panel, a dialog or a container marked data-ui-view. null
   // means the element is in no view; '' that its view has no id or data-ui-view of its own to refer to.
   const VIEW = '[data-ui-view],[role=tabpanel],[role=dialog],dialog';
-  function viewOf(el) {
-    const v = el.parentElement?.closest(VIEW);
+  function viewOf(/** @type {Element} */ el) {
+    const v = /** @type {HTMLElement | null | undefined} */ (el.parentElement?.closest(VIEW));
     if (!v) return null;
-    const own = v.dataset.uiView ? dataSelector('view', v.dataset.uiView) : idOf(v) && idSelector(idOf(v));
+    const own = v.dataset.uiView ? dataSelector('view', v.dataset.uiView) : idSelector(v);
     return single(own) ? own : '';
   }
-  function stable(selector) {
+  function stable(/** @type {string} */ selector) {
     // Escaped punctuation and leading digits belong to the ID, even when CSS.escape adds a space.
     const simple = selector.trim().replace(/\\(?:[\da-f]{1,6} ?|[^\n\r\f])/gi, '_');
     return /^(?:#[\w\u0080-\uFFFF-]+|\[data-ui-id=[^\]]+\])$/.test(simple);
@@ -422,9 +570,9 @@
   /* ---------- prompt for the AI ---------- */
 
   // Escape prose before encoding line breaks. CSS selectors and JSON values have their own escaping.
-  const promptText = text => text.replaceAll('\\', '\\\\');
+  const promptText = (/** @type {string} */ text) => text.replaceAll('\\', '\\\\');
 
-  function promptHeader(tasks, unsaved) {
+  function promptHeader(/** @type {boolean} */ tasks, /** @type {boolean} */ unsaved) {
     const lines = [`# UI Spec · route \`${page}\``, `Project: \`${projectDoc.file}\` · Page: \`${pageDoc.file}\``];
     const reason = unavailable();
     if (reason) lines.push(`Incomplete context: ${reason}`);
@@ -442,6 +590,11 @@
     return lines;
   }
 
+  /**
+   * @param {string[]} lines
+   * @param {Entry} entry
+   * @param {boolean} selected
+   */
   function describeElement(lines, { doc, key, item }, selected) {
     const scope = doc === projectDoc ? 'Project' : 'Page';
     const identity = key === item.selector ? 'key = selector' : `key \`${key}\``;
@@ -467,19 +620,20 @@
     for (const rule of item.rules) lines.push(`- Permanent rule: ${promptText(rule)}`);
   }
 
-  function contextMatcher(targets) {
+  function contextMatcher(/** @type {Entry[]} */ targets) {
     // Match across scopes only. A viewless rule can apply to controls in multiple views.
-    const project = new Map();
-    const local = new Map();
-    const identities = ({ key, item }) => [`key:${key}`, `selector:${item.selector}`];
+    /** @typedef {Map<string, Set<string>>} Views */
+    const project = /** @type {Views} */ (new Map());
+    const local = /** @type {Views} */ (new Map());
+    const identities = (/** @type {Entry} */ { key, item }) => [`key:${key}`, `selector:${item.selector}`];
     for (const target of targets) {
       const index = target.doc === projectDoc ? project : local;
       for (const id of identities(target)) {
-        if (!index.has(id)) index.set(id, new Set());
-        index.get(id).add(target.item.view);
+        const views = index.get(id) ?? new Set();
+        index.set(id, views.add(target.item.view));
       }
     }
-    return entry => {
+    return (/** @type {Entry} */ entry) => {
       const opposite = entry.doc === projectDoc ? local : project;
       return identities(entry).some(id => {
         const views = opposite.get(id);
@@ -488,6 +642,7 @@
     };
   }
 
+  /** @param {string} [onlyKey] */
   function prompt(onlyKey) {
     const scoped = onlyKey !== undefined;
     const unsaved = content(active) !== active.base;
@@ -495,7 +650,8 @@
       const state = doc === active && unsaved ? preparedState(doc) : doc.state;
       return Object.entries(state.elements).map(([key, item]) => ({ doc, key, item }));
     });
-    const isTarget = ({ doc, key, item }) => (scoped ? doc === active && key === onlyKey : pendingCount(item) > 0);
+    const isTarget = (/** @type {Entry} */ { doc, key, item }) =>
+      scoped ? doc === active && key === onlyKey : pendingCount(item) > 0;
     const targets = entries.filter(isTarget);
     const tasks = targets.some(({ item }) => pendingCount(item) > 0);
     const lines = promptHeader(tasks, unsaved);
@@ -517,17 +673,21 @@
   /* ---------- persistence ---------- */
 
   // Page and project are independent documents, including their revisions and unsaved content.
-  const lsKey = key => `uispec:v${SPEC_VERSION}:${key}`;
-  const content = doc => JSON.stringify(exportObj(doc.state));
+  const lsKey = (/** @type {string} */ key) => `uispec:v${SPEC_VERSION}:${key}`;
+  const content = (/** @type {Doc} */ doc) => JSON.stringify(exportObj(doc.state));
   // Storage may be disabled on this site.
-  function stored(key) {
+  function stored(/** @type {string} */ key) {
     try {
       return localStorage.getItem(key);
     } catch {
       return null;
     }
   }
-  const browserCopy = key => stored(lsKey(key));
+  const browserCopy = (/** @type {string} */ key) => stored(lsKey(key));
+  /**
+   * @param {string} key
+   * @returns {Source}
+   */
   function localSource(key) {
     const file = key === PROJECT ? null : CFG.specPath;
     try {
@@ -539,9 +699,16 @@
     }
   }
 
+  /**
+   * @param {string} key
+   * @param {Source} source
+   * @param {Breakpoints} [breakpoints]
+   * @param {SpecInput | null} [seed]
+   */
   function documentState(key, source, breakpoints, seed) {
     const { spec, file, revision, stored } = source;
-    const doc = { key, file: file || `ui-spec/${slug(key)}.yaml`, revision, stored };
+    // The state and what was saved follow below.
+    const doc = /** @type {Doc} */ ({ key, file: file || `ui-spec/${slug(key)}.yaml`, revision, stored });
     const empty = { version: SPEC_VERSION, page: key, elements: {} };
     try {
       if (source.error) throw source.error;
@@ -559,7 +726,7 @@
     doc.base = JSON.stringify(doc.saved);
     return doc;
   }
-  /** @returns {[ReturnType<typeof documentState>, ReturnType<typeof documentState>]} */
+  /** @returns {[Doc, Doc]} */
   function documents(shared = localSource(PROJECT), local = localSource(page)) {
     const seed = !local.spec && CFG.seed && (!CFG.seed.page || CFG.seed.page === page) ? CFG.seed : null;
     // A page may inherit the project's widths, never the other way round.
@@ -567,13 +734,12 @@
   }
   let [projectDoc, pageDoc] = documents();
   let active = pageDoc;
-  const documentFor = key => (key === PROJECT ? projectDoc : pageDoc);
+  const documentFor = (/** @type {string} */ key) => (key === PROJECT ? projectDoc : pageDoc);
   function draftWarning() {
     if (active.state.draft.breakpoints) return 'Apply or cancel the document breakpoints in Elements before saving.';
     const { elements } = active.state;
-    const key = Object.keys(elements).find(key => hasDraft(elements[key]));
-    if (key === undefined) return '';
-    const item = elements[key];
+    const [key, item] = Object.entries(elements).find(([, item]) => hasDraft(item)) ?? [];
+    if (!item) return '';
     const { breakpoints, edits } = item.draft;
     const action = breakpoints
       ? 'Apply or cancel the breakpoints'
@@ -600,16 +766,21 @@
   /** @type {(keepSelecting?: boolean) => void} */
   let resetView = () => {};
 
-  async function call(key, revision, body) {
+  /**
+   * Read a document, or save one over the revision that was read.
+   * @param {string} key
+   * @param {{ revision: string, body: string }} [write]
+   */
+  async function call(key, write) {
     validatePage();
     // Both callers check first that there is an endpoint.
     const url = new URL(/** @type {string} */ (CFG.endpoint), location.href);
     url.searchParams.set('page', key);
     /** @type {RequestInit} */
     const options = { credentials: 'same-origin', cache: 'no-store' };
-    if (body) {
-      url.searchParams.set('revision', revision);
-      Object.assign(options, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (write) {
+      url.searchParams.set('revision', write.revision);
+      Object.assign(options, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: write.body });
     }
     const r = await fetch(url, options);
     const j = await r.json();
@@ -632,8 +803,9 @@
     const doc = active;
     const prepared = preparedState(doc);
     for (const [key, item] of Object.entries(doc.state.elements)) {
-      item.description = prepared.elements[key].description;
-      item.devices = prepared.elements[key].devices;
+      // The prepared state has the same elements.
+      const { description, devices } = /** @type {Item} */ (prepared.elements[key]);
+      Object.assign(item, { description, devices });
     }
     const snapshot = exportObj(prepared),
       text = JSON.stringify(snapshot);
@@ -648,7 +820,9 @@
     let failure;
     try {
       if (CFG.endpoint) {
-        const saved = await call(doc.key, doc.revision, text);
+        // The read of a document with an endpoint always leaves its revision.
+        const revision = /** @type {string} */ (doc.revision);
+        const saved = await call(doc.key, { revision, body: text });
         doc.revision = saved.revision;
       } else {
         const key = lsKey(doc.key);
@@ -662,7 +836,7 @@
         const item = doc.state.elements[key];
         if (!item) continue;
         delete item.transient;
-        item.before = prepared.elements[key].before;
+        item.before = /** @type {Item} */ (prepared.elements[key]).before;
       }
     } catch (e) {
       failure = `${NOT_SAVED}: ${e.message}${CFG.endpoint ? ` ${EXPORT_FIRST}` : ''}`;
@@ -713,7 +887,7 @@
     return ready;
   }
 
-  function switchPage(next) {
+  function switchPage(/** @type {string} */ next) {
     page = next;
     [projectDoc, pageDoc] = documents();
     active = pageDoc;
@@ -896,7 +1070,7 @@ textarea{min-height:64px;resize:vertical}
   host.id = 'uispec-host';
   host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646';
   // A content security policy that allows the script still blocks a style element.
-  function styleSheet(css) {
+  function styleSheet(/** @type {string} */ css) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     return sheet;
@@ -941,16 +1115,17 @@ textarea{min-height:64px;resize:vertical}
     <div class="acts mact"></div>
   </div></div>
 </div>`);
-  const $ = s => root.querySelector(s);
-  const esc = s =>
-    String(s == null ? '' : s).replace(
-      /[&<>"']/g,
-      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
-    );
-  const tagOf = el => el.tagName.toLowerCase() + (idOf(el) ? `#${idOf(el)}` : '');
+  // Each caller knows the element of the panel that it asks for.
+  /** @type {(selector: string) => any} */
+  const $ = selector => root.querySelector(selector);
+  /** @type {Record<string, string>} */
+  const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, c => ENTITIES[c] ?? c);
+  const tagOf = (/** @type {Element} */ el) => el.tagName.toLowerCase() + (idOf(el) ? `#${idOf(el)}` : '');
   // The root element cannot be selected.
-  const parentOf = el => (el.parentElement !== document.documentElement && el.parentElement) || null;
-  function place(node, rect, gap = 0) {
+  const parentOf = (/** @type {Element} */ el) =>
+    (el.parentElement !== document.documentElement && el.parentElement) || null;
+  function place(/** @type {HTMLElement} */ node, /** @type {DOMRect} */ rect, gap = 0) {
     Object.assign(node.style, {
       left: `${rect.left - gap}px`,
       top: `${rect.top - gap}px`,
@@ -974,7 +1149,7 @@ textarea{min-height:64px;resize:vertical}
   NARROW_PANEL.addEventListener('change', showMoveDirection);
 
   // Web components keep their dialogs in a shadow tree, which a selector does not enter.
-  /** @returns {Element[]} */
+  /** @type {(scope: ParentNode) => Element[]} */
   const modalsIn = scope => [
     ...scope.querySelectorAll('dialog:modal'),
     ...[...scope.querySelectorAll('*')].flatMap(el => (el.shadowRoot ? modalsIn(el.shadowRoot) : []))
@@ -1011,46 +1186,65 @@ textarea{min-height:64px;resize:vertical}
   let isOpen = false,
     view = 'list',
     sel = /** @type {string | null} */ (null),
-    tab = 'description';
-  let mode = null,
-    hoverEl = null,
+    tab = /** @type {'description' | 'devices' | keyof Edits} */ ('description');
+  let mode = /** @type {'inspect' | 'pick' | null} */ (null),
+    hoverEl = /** @type {HTMLElement | SVGElement | null} */ (null),
     statusMsg = readError;
   // Pick an element writes into a text box of the element view: the one focused last in this tab, else the tab's
   // own box. lastBox keeps the selection that box had when it lost focus; pickTarget is the box being filled.
-  /** @typedef {{ attr: string, name: string, from: number | null, to: number | null }} Box */
+  /** @typedef {{ attr: 'b' | 'f', name: string }} BoxName */
+  /** @typedef {BoxName & { from: number | null, to: number | null }} Box */
   let lastBox = /** @type {Box & { sel: string | null, tab: string } | null} */ (null),
     pickTarget = /** @type {Box | null} */ (null);
   // Devices lists only those with text, plus the ones added to the selected element and not yet written.
-  /** @type {{ sel: string | null, list: string[] }} */
+  /** @type {{ sel: string | null, list: Device[] }} */
   let added = { sel: null, list: [] };
   const selectedItem = () => (sel === null ? undefined : active.state.elements[sel]);
+  // The text boxes and most buttons only exist in the view of an element, so one is selected there.
+  const editedItem = () => /** @type {Item} */ (selectedItem());
   const widthTarget = () => selectedItem() ?? active.state;
-  const shownDevices = it => DEVICES.filter(x => it.devices[x] || (added.sel === sel && added.list.includes(x)));
+  const shownDevices = (/** @type {Item} */ it) =>
+    DEVICES.filter(x => it.devices[x] || (added.sel === sel && added.list.includes(x)));
   const PICK = '<button data-act="pick">Pick an element</button>';
   const BACK = '<button class="ic" data-act="list" aria-label="Back to the list">‹</button>';
-  const warning = html => `<div class="warn">${html}</div>`;
-  const chip = (text, kind = '') => `<i class="c${kind && ` ${kind}`}">${text}</i>`;
+  const warning = (/** @type {string} */ html) => `<div class="warn">${html}</div>`;
+  const chip = (/** @type {string} */ text, kind = '') => `<i class="c${kind && ` ${kind}`}">${text}</i>`;
+  /**
+   * @param {string} act
+   * @param {readonly (readonly [string, string])[]} tabs
+   * @param {string} current
+   */
   const tabButtons = (act, tabs, current) =>
     tabs
       .map(
         ([k, label]) => `<button data-act="${act}" data-t="${k}" class="${current === k ? 'on' : ''}">${label}</button>`
       )
       .join('');
-  const boxOf = t => $(`textarea[data-${t.attr}="${t.name}"]`);
+  const boxOf = (/** @type {BoxName} */ t) => $(`textarea[data-${t.attr}="${t.name}"]`);
+  /**
+   * @param {BoxName} target
+   * @returns {[Record<string, any>, string]}
+   */
   function boxField(target) {
-    const item = selectedItem();
+    const item = editedItem();
     if (target.attr === 'b') {
-      const edit = item.draft.edits[target.name];
+      const edit = item.draft.edits[/** @type {keyof Edits} */ (target.name)];
       return edit ? [edit, 'text'] : [item.draft, target.name];
     }
     return fieldSlot(item, target.name);
   }
-  const boxTarget = el => ({ attr: el.dataset.b ? 'b' : 'f', name: el.dataset.b || el.dataset.f });
+  /**
+   * @param {HTMLElement} el A text box with one of both attributes.
+   * @returns {BoxName}
+   */
+  const boxTarget = ({ dataset: { b, f = '' } }) => (b ? { attr: 'b', name: b } : { attr: 'f', name: f });
+  /** @returns {Box} */
   function pickBox() {
     if (lastBox && lastBox.sel === sel && lastBox.tab === tab && boxOf(lastBox)) return lastBox;
+    /** @type {string} */
     let own = tab;
     if (tab === 'devices') {
-      const shown = shownDevices(selectedItem()),
+      const shown = shownDevices(editedItem()),
         current = device();
       own = `devices.${shown.includes(current) ? current : shown[0]}`;
     }
@@ -1063,17 +1257,17 @@ textarea{min-height:64px;resize:vertical}
     if (s.textContent !== m) s.textContent = m;
     s.classList.toggle('error', !!readError || m.startsWith(NOT_SAVED));
   };
-  function editStatus(edited, message) {
-    if (!saving && !loading && !readError && !statusMsg.startsWith(NOT_SAVED))
-      setStatus(message ?? (edited ? 'Unsaved changes' : ''));
+  function editStatus(/** @type {boolean} */ edited, /** @type {string} */ message = edited ? 'Unsaved changes' : '') {
+    if (!saving && !loading && !readError && !statusMsg.startsWith(NOT_SAVED)) setStatus(message);
   }
+  /** @param {string} [message] */
   function renderEdit(message) {
     const edited = dirty();
     editStatus(edited, message);
     render(edited);
   }
   const device = (w = innerWidth) => {
-    const b = breakpointsFor(active.state, view === 'el' && selectedItem());
+    const b = breakpointsFor(active.state, view === 'el' ? selectedItem() : undefined);
     return w >= b.desktop ? 'desktop' : w >= b.tablet ? 'tablet' : 'mobile';
   };
   openPanel = v => {
@@ -1094,7 +1288,7 @@ textarea{min-height:64px;resize:vertical}
   };
   // The panel is also written again after a save, a resize or an event of the page. Keep the focus and the caret in
   // the panel, or the next keys would go to the page.
-  function writeBody(html) {
+  function writeBody(/** @type {string} */ html) {
     const focused = /** @type {HTMLTextAreaElement | null} */ (body.querySelector(':focus'));
     const { selectionStart, selectionEnd, scrollTop } = focused ?? {};
     const expanded = body.querySelector('details[open]');
@@ -1148,7 +1342,8 @@ textarea{min-height:64px;resize:vertical}
       now === page
         ? ''
         : warning(`The browser now shows ${esc(now)}, but this spec is for ${esc(page)}. Save or reload to switch.`);
-    if (view === 'el' && selectedItem()) writeBody(moved + viewElement());
+    const item = view === 'el' && selectedItem();
+    if (item) writeBody(moved + viewElement(item));
     else {
       view = 'list';
       prune();
@@ -1163,7 +1358,7 @@ textarea{min-height:64px;resize:vertical}
     $('[data-act=recover]').hidden = !local || local === active.base || loading || !!readError;
   }
 
-  function refreshSaveState(edited) {
+  function refreshSaveState(/** @type {boolean} */ edited) {
     $('[data-act=save]').disabled = !edited || saving || loading || !!readError;
     const badge = $('.fab-n .u');
     if (!edited) badge?.remove();
@@ -1184,24 +1379,21 @@ textarea{min-height:64px;resize:vertical}
     refreshSaveState(edited);
   }
 
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const plural = (/** @type {number} */ n, /** @type {string} */ word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   function viewList() {
     const { elements } = active.state;
     // Elements in no view first, then grouped by view; the sort is stable, so each group keeps its order.
-    const ks = Object.keys(elements).sort((a, b) => {
-      const va = elements[a].view,
-        vb = elements[b].view;
-      return va === vb ? 0 : !va ? -1 : !vb ? 1 : va < vb ? -1 : 1;
-    });
-    const grouped = ks.some(k => elements[k].view);
-    let last = null;
-    if (!ks.length)
+    const entries = Object.entries(elements).sort(([, { view: a }], [, { view: b }]) =>
+      a === b ? 0 : !a ? -1 : !b ? 1 : a < b ? -1 : 1
+    );
+    const grouped = entries.some(([, it]) => it.view);
+    let last = /** @type {string | null} */ (null);
+    if (!entries.length)
       return `<div class="empty"><p>${active === projectDoc ? 'The project' : 'This page'} has no elements in its spec yet.</p>
       <p>Press <b>Select element</b> and click anywhere on the page. While selecting, clicks do not reach the page.</p></div>`;
-    return `<ul class="list">${ks
-      .map(k => {
-        const it = elements[k],
-          el = find(it);
+    return `<ul class="list">${entries
+      .map(([k, it]) => {
+        const el = find(it);
         const head =
           grouped && it.view !== last
             ? `<li class="grp">${it.view ? `In ${esc(it.view)}${visible(find({ selector: it.view })) ? '' : ' · not shown now'}` : 'Whole page'}</li>`
@@ -1228,7 +1420,7 @@ textarea{min-height:64px;resize:vertical}
       .join('')}</ul>`;
   }
 
-  function breakpointEditor(target) {
+  function breakpointEditor(/** @type {Item | State} */ target) {
     const draft = target.draft.breakpoints;
     const limits = breakpointsFor(active.state, target);
     const scope = target !== active.state ? 'Element' : active === projectDoc ? 'Project' : 'Page';
@@ -1255,15 +1447,19 @@ textarea{min-height:64px;resize:vertical}
     );
   }
 
-  function editField(field, label) {
+  function editField(/** @type {string} */ field, /** @type {string} */ label) {
     return `<button class="edit" data-act="edit-field" data-field="${field}" aria-label="Edit ${label}">Edit</button>`;
   }
 
-  function entryEditor(it) {
-    const rules = tab === 'rules',
+  /**
+   * @param {Item} it
+   * @param {keyof Edits} list
+   */
+  function entryEditor(it, list) {
+    const rules = list === 'rules',
       kind = rules ? 'rule' : 'task';
-    const edit = it.draft.edits[tab];
-    const text = edit ? edit.text : it.draft[tab];
+    const edit = it.draft.edits[list];
+    const text = edit ? edit.text : it.draft[list];
     const title = edit
       ? `Edit ${kind} ${edit.index + 1}`
       : rules
@@ -1278,11 +1474,11 @@ textarea{min-height:64px;resize:vertical}
            <button class="pri" data-act="add-save-chat" title="Add this request and save the current scope">Add &amp; save</button>`;
     const editor = `<div class="bld">
       ${edit ? `<label class="bl" for="entry-text">${title}</label>` : ''}
-      <textarea id="entry-text" aria-label="${title}" data-b="${tab}">${esc(text)}</textarea>
+      <textarea id="entry-text" aria-label="${title}" data-b="${list}">${esc(text)}</textarea>
       <div class="brow">${PICK}${actions}</div></div>`;
     // An open editor replaces its row. Keep the other rows in place until Apply or Cancel.
     const disabled = edit ? 'disabled' : '';
-    const rows = it[tab].map((entry, i) => {
+    const rows = it[list].map((entry, i) => {
       if (edit?.index === i) return `<li class="editing">${editor}</li>`;
       const remove = rules
         ? `<button class="x" data-act="del-rule" data-i="${i}" aria-label="Remove rule" ${disabled}>×</button>`
@@ -1295,12 +1491,15 @@ textarea{min-height:64px;resize:vertical}
     return `<ul class="rules">${rows.join('')}</ul>${edit ? '' : editor}`;
   }
 
-  const describeChange = value => (typeof value === 'object' && value ? describeWidths(value) : value || '(unset)');
+  const describeChange = (/** @type {FieldValue | undefined} */ value) =>
+    typeof value === 'object' && value ? describeWidths(value) : value || '(unset)';
   // Only the view of an element shows its fields and changes, so one is selected.
-  const savedValue = field => fieldValue(active.saved.elements[/** @type {string} */ (sel)] ?? {}, field);
-  const currentChange = (it, field) => describeChange(preparedValue(fieldValue(it, field), savedValue(field)));
+  const savedValue = (/** @type {string} */ field) =>
+    fieldValue(active.saved.elements[/** @type {string} */ (sel)] ?? {}, field);
+  const currentChange = (/** @type {Item} */ it, /** @type {string} */ field) =>
+    describeChange(preparedValue(fieldValue(it, field), savedValue(field)));
 
-  function viewChanges(it) {
+  function viewChanges(/** @type {Item} */ it) {
     const fields = changedFields(it.before);
     if (!fields.length) return '';
     return `<details class="changes"><summary>Pending changes (${fields.length})</summary>
@@ -1316,15 +1515,15 @@ textarea{min-height:64px;resize:vertical}
         .join('')}</ul></details>`;
   }
 
-  function descriptionTab(it) {
+  function descriptionTab(/** @type {Item} */ it) {
     return `<div class="f"><textarea id="description" aria-label="Description" data-f="description">${esc(it.description)}</textarea></div>
         <div class="brow">${PICK}${it.description ? editField('description', 'description') : ''}</div>`;
   }
 
-  function devicesTab(it) {
+  function devicesTab(/** @type {Item} */ it) {
     const now = device();
     const range = deviceRanges(breakpointsFor(active.state, it));
-    const current = x => x === now || (x === 'touch' && matchMedia('(hover: none)').matches);
+    const current = (/** @type {Device} */ x) => x === now || (x === 'touch' && matchMedia('(hover: none)').matches);
     const shown = shownDevices(it),
       missing = DEVICES.filter(x => !shown.includes(x));
     const fields = shown.map(x => {
@@ -1341,27 +1540,28 @@ textarea{min-height:64px;resize:vertical}
     );
   }
 
-  function viewElement() {
-    const it = selectedItem(),
-      // An element outside HTML, such as one of an SVG, has no innerText, and the preview then stays empty.
-      el = /** @type {HTMLElement | null} */ (find(it));
+  function viewElement(/** @type {Item} */ it) {
+    // An element outside HTML, such as one of an SVG, has no innerText, and the preview then stays empty.
+    const el = /** @type {HTMLElement | null} */ (find(it));
     // A field may contain a password or another private value. Only preview rendered labels.
     // biome-ignore lint/performance/useDomNodeTextContent: the preview shows the text as the page renders it
     const text = el && !el.matches('input, textarea, select, [contenteditable]') ? el.innerText : '';
     const txt = (text || '').trim().replace(/\s+/g, ' ').slice(0, PREVIEW_LENGTH);
+    /** @type {[string, string][]} */
     const tabs = [
       ['description', 'Description'],
       ['devices', 'Devices'],
       ['rules', `Rules (${it.rules.length})`],
       ['chat', `Chat (${it.chat.length})`]
     ];
-    const content = tab === 'description' ? descriptionTab(it) : tab === 'devices' ? devicesTab(it) : entryEditor(it);
+    const content =
+      tab === 'description' ? descriptionTab(it) : tab === 'devices' ? devicesTab(it) : entryEditor(it, tab);
     return `<div class="eh">${BACK}
         <div><div class="ek">${esc(el ? tagOf(el) : '?')}${txt ? ` · "${esc(txt)}"` : ''}</div><div class="es">${esc(it.selector)}${it.view ? ` · in ${esc(it.view)}` : ''}</div></div></div>
       ${el && viewOf(el) === '' ? warning('This element is inside a tab panel or dialog without an id of its own. Give that container a unique id or data-ui-view so the AI can locate this view.') : ''}
       ${stable(it.selector) ? '' : warning('This element has no stable identifier. Give it a unique id or data-ui-id; otherwise the reference breaks when the HTML changes.')}
       ${el ? '' : warning('Not on the page in its current state.')}
-      ${el && scopeOf(it.view).querySelectorAll(it.selector).length > 1 ? warning('Several elements match this selector and the outline marks the first one. Give each its own id or data-ui-id.') : ''}
+      ${el && !single(it.selector, scopeOf(it.view) ?? document) ? warning('Several elements match this selector and the outline marks the first one. Give each its own id or data-ui-id.') : ''}
       <label class="f"><span>Name for people</span><input data-f="label" value="${esc(it.label)}"></label>
       <div class="tabs">${tabButtons('tab', tabs, tab)}</div>
       ${content}
@@ -1369,6 +1569,13 @@ textarea{min-height:64px;resize:vertical}
       <div class="acts"><button data-act="parent">Select the parent</button><button data-act="copy-el">Copy prompt for this element</button><button class="danger" data-act="del-el">Remove from the spec</button></div>`;
   }
 
+  /**
+   * @param {any} box
+   * @param {string} k
+   * @param {Item} it
+   * @param {DOMRect} r
+   * @param {number} rightEdge
+   */
   function updateMark(box, k, it, r, rightEdge) {
     const cls = pendingCount(it) ? 'w' : '';
     const placement =
@@ -1439,24 +1646,27 @@ textarea{min-height:64px;resize:vertical}
     layout.hidden = false;
   });
   // Page handlers may change the active view or the selected element's preview.
-  let liveT;
+  let liveT = 0;
   for (const t of ['input', 'change', 'click'])
     addEventListener(
       t,
       e => {
         if (!isOpen || mode || fromOverlay(e)) return;
         clearTimeout(liveT);
-        liveT = setTimeout(render, RERENDER_MS);
+        liveT = window.setTimeout(render, RERENDER_MS);
       },
       true
     );
 
   /* ---------- selection on the page ---------- */
 
-  const fromOverlay = e => e.composedPath().includes(host);
+  const fromOverlay = (/** @type {Event} */ e) => e.composedPath().includes(host);
   // Using the panel must not trigger the shortcuts of the page, close its menus or let a dialog take the focus back.
   // The page can listen in the capture phase, so the events of the panel are handled and stopped on the window.
-  /** @param {(e: any, target: any) => void} [handler] */
+  /**
+   * @param {string} type
+   * @param {(e: any, target: any) => void} [handler]
+   */
   function onPanel(type, handler = () => {}) {
     addEventListener(
       type,
@@ -1471,8 +1681,9 @@ textarea{min-height:64px;resize:vertical}
     root.addEventListener(type, e => handler(e, e.target));
   }
   // The window sees the host of a shadow tree as the target. A selector cannot reach inside either.
-  const targetOf = ({ target }) => (target.nodeType === 1 && target !== document.documentElement ? target : null);
-  function showHl(el) {
+  const targetOf = (/** @type {any} */ { target }) =>
+    target.nodeType === 1 && target !== document.documentElement ? target : null;
+  function showHl(/** @type {Element} */ el) {
     const r = el.getBoundingClientRect();
     hl.hidden = false;
     hl.classList.toggle('pick', mode === 'pick');
@@ -1510,7 +1721,7 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
-  function setMode(m) {
+  function setMode(/** @type {typeof mode} */ m) {
     mode = m;
     panel.classList.toggle('selecting', !!m);
     redraw();
@@ -1521,7 +1732,7 @@ textarea{min-height:64px;resize:vertical}
       m !== 'pick' ? 'Select an element<span class="keys"> · ↑ parent · Enter selects</span>' : 'Pick a reference'
     );
   }
-  function insertReference(el) {
+  function insertReference(/** @type {HTMLElement | SVGElement} */ el) {
     const target = pickTarget;
     setMode(null);
     pickTarget = null;
@@ -1555,15 +1766,10 @@ textarea{min-height:64px;resize:vertical}
     const container = viewOf(el);
     const selector = cssPath(el, scopeOf(container) ?? document);
     const { elements } = active.state;
-    const keys = Object.keys(elements);
     // A saved key can be unrelated to the DOM id, even when another entry uses that id as its key.
-    const matches = key => find(elements[key]) === el;
-    let k =
-      keys.find(
-        key => elements[key].view === (container ?? '') && elements[key].selector === selector && matches(key)
-      ) ??
-      keys.find(key => elements[key].selector === selector && matches(key)) ??
-      keys.find(matches);
+    const matches = Object.entries(elements).filter(([, it]) => find(it) === el);
+    const exact = matches.filter(([, it]) => it.selector === selector);
+    let [k] = exact.find(([, it]) => it.view === (container ?? '')) ?? exact[0] ?? matches[0] ?? [];
     if (k === undefined) {
       k = [idOf(el), el.dataset?.uiId].find(v => v?.trim()) || selector;
       if (elements[k]) k = container ? `${container} ${selector}` : selector;
@@ -1579,7 +1785,7 @@ textarea{min-height:64px;resize:vertical}
     if (!isOpen) openPanel(true);
     else render();
   }
-  function choose(el) {
+  function choose(/** @type {HTMLElement | SVGElement} */ el) {
     if (currentPage() !== page) {
       setMode(null);
       syncPage();
@@ -1590,7 +1796,7 @@ textarea{min-height:64px;resize:vertical}
   }
   // Fieldsets and options also match :disabled, but they do get the click.
   const NO_CLICK = ':disabled:not(fieldset, optgroup, option)';
-  const block = e => {
+  const block = (/** @type {any} */ e) => {
     if (!mode || fromOverlay(e)) return;
     // Let the browser scroll or synthesize the click that selects the tapped element.
     if (!e.type.startsWith('touch') && !(e.type.startsWith('pointer') && e.pointerType === 'touch')) e.preventDefault();
@@ -1628,17 +1834,18 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
-  const isToggleKey = e => e.altKey && e.shiftKey && e.code === 'KeyS';
+  const isToggleKey = (/** @type {KeyboardEvent} */ e) => e.altKey && e.shiftKey && e.code === 'KeyS';
   addEventListener(
     'keydown',
     e => {
       const modal = $('.modal');
+      const parent = mode && hoverEl && parentOf(hoverEl);
       if (isToggleKey(e)) openPanel(!isOpen);
       else if (e.key === 'Escape' && mode) setMode(null);
       else if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
-      else if (e.key === 'ArrowUp' && mode && hoverEl && parentOf(hoverEl)) {
-        hoverEl = parentOf(hoverEl);
-        showHl(hoverEl);
+      else if (e.key === 'ArrowUp' && parent) {
+        hoverEl = parent;
+        showHl(parent);
       } else if (e.key === 'Enter' && mode && hoverEl) choose(hoverEl);
       else return;
       // The page may close the dialog being annotated with the same key.
@@ -1650,7 +1857,7 @@ textarea{min-height:64px;resize:vertical}
 
   /* ---------- copy and download ---------- */
 
-  async function copy(text, elementPrompt = false) {
+  async function copy(/** @type {string} */ text, elementPrompt = false) {
     try {
       await navigator.clipboard.writeText(text);
       if (elementPrompt) setStatus('Prompt copied');
@@ -1661,7 +1868,7 @@ textarea{min-height:64px;resize:vertical}
       mst('Clipboard unavailable. Copy the selected text manually.');
     }
   }
-  function download(name, text) {
+  function download(/** @type {string} */ name, /** @type {string} */ text) {
     try {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -1675,13 +1882,14 @@ textarea{min-height:64px;resize:vertical}
     }
   }
 
+  /** @type {[string, string][]} */
   const MODAL_TABS = [
     ['yaml', 'YAML'],
     ['json', 'JSON'],
     ['prompt', 'Prompt for the AI'],
     ['import', 'Import']
   ];
-  function showModal(tab, initial = '') {
+  function showModal(/** @type {string} */ tab, initial = '') {
     $('.modal').hidden = false;
     $('.mtabs').innerHTML = trusted(tabButtons('mtab', MODAL_TABS, tab));
     const ta = $('.mt');
@@ -1707,12 +1915,12 @@ textarea{min-height:64px;resize:vertical}
     );
     if (tab === 'yaml') mst(`Repository path: ${active.file}`);
   }
-  const mst = m => {
+  const mst = (/** @type {string} */ m) => {
     const s = $('.mst');
     if (s) s.textContent = m;
   };
 
-  function importSpec(replace) {
+  function importSpec(/** @type {boolean} */ replace) {
     if (loading || saving || readError) return mst('Wait for a successful read or save before importing.');
     let imported;
     try {
@@ -1739,7 +1947,7 @@ textarea{min-height:64px;resize:vertical}
 
   /* ---------- panel events ---------- */
 
-  function switchScope(scope) {
+  function switchScope(/** @type {string} */ scope) {
     const next = scope === 'project' ? projectDoc : pageDoc;
     if (next === active || saving || loading) return;
     if (dirty()) {
@@ -1752,8 +1960,9 @@ textarea{min-height:64px;resize:vertical}
     render();
   }
 
-  function openElement(key, focus) {
-    const el = find(active.state.elements[key]);
+  function openElement(/** @type {string} */ key, /** @type {boolean} */ focus) {
+    const item = active.state.elements[key];
+    const el = /** @type {HTMLElement | null} */ (item ? find(item) : null);
     if (mode === 'pick' && el) {
       choose(el);
       return;
@@ -1772,16 +1981,19 @@ textarea{min-height:64px;resize:vertical}
     if (focus) $('[data-f=description]')?.focus();
   }
 
-  async function finishEntry(it, act) {
-    const edit = it.draft.edits[tab];
-    const text = (edit ? edit.text : it.draft[tab]).trim();
+  // Only the tabs of both lists have their buttons.
+  const openEntries = () => /** @type {keyof Edits} */ (tab);
+  async function finishEntry(/** @type {Item} */ it, /** @type {string} */ act) {
+    const list = openEntries();
+    const edit = it.draft.edits[list];
+    const text = (edit ? edit.text : it.draft[list]).trim();
     if (act !== 'cancel-entry' && !text) return;
-    if (edit) delete it.draft.edits[tab];
-    else it.draft[tab] = '';
+    if (edit) delete it.draft.edits[list];
+    else it.draft[list] = '';
     lastBox = null;
     if (act !== 'cancel-entry') {
-      if (edit) it[tab][edit.index] = text;
-      else it[tab].push(text);
+      if (edit) it[list][edit.index] = text;
+      else it[list].push(text);
     }
     if (act === 'add-save-chat') {
       // Clear the draft before the request. Save compares the snapshot with the last write.
@@ -1793,17 +2005,18 @@ textarea{min-height:64px;resize:vertical}
     if (edit) $(`[data-act=edit-entry][data-i="${edit.index}"]`).focus();
   }
 
-  function updateWidths(act) {
+  function updateWidths(/** @type {string} */ act) {
     const target = widthTarget();
-    if (act === 'apply-widths') target.breakpoints = target.draft.breakpoints;
+    if (act === 'apply-widths') target.breakpoints = target.draft.breakpoints ?? null;
     if (act === 'reset-widths') target.breakpoints = null;
     delete target.draft.breakpoints;
     renderEdit();
   }
 
   // Every data-act is on a button, and each button carries the data attributes that its own action reads.
-  /** @typedef {HTMLButtonElement & { dataset: Record<'act' | 'd' | 'field' | 'i' | 'scope' | 't', string> }} ActionButton */
-  /** @type {Record<string, (b: ActionButton, e: MouseEvent, it: any) => void | Promise<void>>} */
+  /** @typedef {Record<'act' | 'field' | 'i' | 'name' | 'scope', string> & { d: Device, t: typeof tab }} ActionData */
+  /** @typedef {HTMLButtonElement & { dataset: ActionData }} ActionButton */
+  /** @type {Record<string, (b: ActionButton, e: MouseEvent, it: Item) => void | Promise<void>>} */
   const ACTIONS = {
     'toggle': () => openPanel(!isOpen),
     'move-panel': () => {
@@ -1884,8 +2097,8 @@ textarea{min-height:64px;resize:vertical}
     },
     'edit-entry': (b, _, it) => {
       const index = +b.dataset.i;
-      const text = it[tab][index];
-      it.draft.edits[tab] = { index, text };
+      const list = openEntries();
+      it.draft.edits[list] = { index, text: it[list][index] ?? '' };
       lastBox = null;
       renderEdit();
       $('#entry-text').focus();
@@ -1896,11 +2109,11 @@ textarea{min-height:64px;resize:vertical}
     'apply-entry': (b, _, it) => finishEntry(it, b.dataset.act),
     'cancel-entry': (b, _, it) => finishEntry(it, b.dataset.act),
     'del-rule': (b, _, it) => {
-      it[tab].splice(+b.dataset.i, 1);
+      it.rules.splice(+b.dataset.i, 1);
       renderEdit();
     },
     'del-chat': (b, _, it) => {
-      it[tab].splice(+b.dataset.i, 1);
+      it.chat.splice(+b.dataset.i, 1);
       renderEdit();
     },
     'done-change': (b, _, it) => {
@@ -1909,13 +2122,13 @@ textarea{min-height:64px;resize:vertical}
       renderEdit('Save to clear the verified change.');
     },
     'parent': (_, __, it) => {
-      const el = it && find(it);
+      const el = find(it);
       const parent = el && parentOf(el);
       if (parent) choose(parent);
     },
-    'copy-el': () => copy(prompt(sel), true),
+    // Both buttons belong to the view of the selected element.
+    'copy-el': () => copy(prompt(/** @type {string} */ (sel)), true),
     'del-el': () => {
-      // The button belongs to the view of the selected element.
       delete active.state.elements[/** @type {string} */ (sel)];
       showList(true);
     }
@@ -1923,13 +2136,14 @@ textarea{min-height:64px;resize:vertical}
   onPanel('click', async (e, target) => {
     const b = /** @type {ActionButton | null} */ (target.closest('[data-act]'));
     if (!b || !Object.hasOwn(ACTIONS, b.dataset.act)) return;
-    await ACTIONS[b.dataset.act]?.(b, e, selectedItem());
+    await ACTIONS[b.dataset.act]?.(b, e, editedItem());
   });
   root.addEventListener('input', e => {
     const t = /** @type {HTMLInputElement} */ (e.target);
     if (t.dataset.width) {
-      const draft = widthTarget().draft.breakpoints;
-      draft[t.dataset.width] = t.valueAsNumber;
+      // The two fields only exist while there is a draft.
+      const draft = /** @type {Breakpoints} */ (widthTarget().draft.breakpoints);
+      draft[/** @type {keyof Breakpoints} */ (t.dataset.width)] = t.valueAsNumber;
       const valid = validWidths(draft);
       $('.width-error').hidden = valid;
       $('[data-act=apply-widths]').disabled = !valid;
@@ -1938,16 +2152,16 @@ textarea{min-height:64px;resize:vertical}
     if (!sel || !(t.dataset.b || t.dataset.f)) return;
     const [fields, key] = boxField(boxTarget(t));
     fields[key] = t.value;
-    if (t.dataset.b && selectedItem().draft.edits[t.dataset.b]) {
+    if (t.dataset.b && editedItem().draft.edits[/** @type {keyof Edits} */ (t.dataset.b)]) {
       $('[data-act=apply-entry]').disabled = !t.value.trim();
     }
     if (t.dataset.f === 'label') redraw();
-    if (t.dataset.f && Object.hasOwn(selectedItem().before, t.dataset.f)) {
+    if (t.dataset.f && Object.hasOwn(editedItem().before, t.dataset.f)) {
       const current = $(`[data-current="${t.dataset.f}"]`);
-      if (current) current.textContent = currentChange(selectedItem(), t.dataset.f);
+      if (current) current.textContent = currentChange(editedItem(), t.dataset.f);
     }
     // A changed field proves there are edits. On a revert, other fields or drafts may still be dirty.
-    const saved = t.dataset.b ? '' : (savedValue(t.dataset.f) ?? '');
+    const saved = t.dataset.f ? (savedValue(t.dataset.f) ?? '') : '';
     const edited = t.value !== saved || dirty();
     editStatus(edited);
     refreshSaveState(edited);
