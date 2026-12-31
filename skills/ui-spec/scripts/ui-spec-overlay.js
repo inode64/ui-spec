@@ -1170,7 +1170,7 @@ textarea{min-height:64px;resize:vertical}
     });
   }
   const offscreen = (/** @type {DOMRect} */ r) =>
-    r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth;
+    r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth;
   const panel = $('.panel'),
     body = $('.body'),
     hl = $('.hl'),
@@ -1936,15 +1936,19 @@ textarea{min-height:64px;resize:vertical}
     'ArrowLeft': el => firstShown(relative(el, 'previousElementSibling'), 'previousElementSibling'),
     'ArrowRight': el => firstShown(relative(el, 'nextElementSibling'), 'nextElementSibling')
   };
-  // A scroll container also hides elements that fall inside the window. The scroll of the body is that of the window.
+  // Borders and scrollbars belong to the box, but hide anything behind them. Even overflow:hidden can scroll in JS.
   function outOfView(/** @type {Element} */ el) {
     const r = el.getBoundingClientRect();
-    for (let box = parentOf(el); box && box !== document.body; box = parentOf(box)) {
-      if (!/auto|scroll/.test(getComputedStyle(box).overflow)) continue;
+    if (offscreen(r)) return true;
+    for (let box = parentOf(el); box; box = parentOf(box)) {
+      if (!/auto|scroll|hidden/.test(getComputedStyle(box).overflow)) continue;
       const b = box.getBoundingClientRect();
-      if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
+      const top = b.top + box.clientTop,
+        left = b.left + box.clientLeft;
+      if (r.bottom <= top || r.top >= top + box.clientHeight || r.right <= left || r.left >= left + box.clientWidth)
+        return true;
     }
-    return offscreen(r);
+    return false;
   }
   function stepTo(/** @type {Element | null} */ el) {
     if (!el) return;

@@ -972,6 +972,31 @@ class Overlay(unittest.TestCase):
         self.assertLessEqual(row["y"] + row["height"], box["y"] + box["height"])
         self.assertEqual(mark, row)
 
+    def test_arrows_scroll_past_the_edge_of_the_visible_area(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="box" style="width:200px;height:80px">
+                <div id="first" style="height:80px">First</div>
+                <div id="last" style="height:30px">Last</div>
+            </div>`)""")
+        p.click("[data-act=inspect]")
+        for overflow, border in (("auto", "1px solid"), ("hidden", "none"), ("visible", "none")):
+            with self.subTest(overflow=overflow):
+                p.evaluate(
+                    """([overflow, border]) => {
+                        Object.assign(box.style, {overflow, border});
+                        box.scrollTop = 0;
+                        scrollTo(0, 0);
+                        if (overflow === 'visible')
+                            first.style.height = (innerHeight - box.getBoundingClientRect().top) + 'px';
+                    }""",
+                    [overflow, border],
+                )
+                p.hover("#first", position={"x": 5, "y": 5})
+                p.keyboard.press("ArrowRight")
+                expect(p.locator(".hl-tag")).to_contain_text("div#last")
+                expect(p.locator("#last")).to_be_in_viewport(ratio=1)
+
     def test_disabled_controls_can_be_selected(self):
         # Chromium sends no click to them nor to what they contain.
         for touch in (False, True):
