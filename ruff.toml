@@ -14,6 +14,7 @@ select = [
     "ERA",  # commented-out code
     "EXE",  # shebangs that do not match the file mode
     "F",    # Pyflakes
+    "FLY",  # static joins that can be f-strings
     "FURB", # modern equivalents
     "I",    # import order
     "ISC",  # strings joined without an operator
@@ -23,6 +24,7 @@ select = [
     "PIE",  # needless code
     "PL",   # Pylint
     "PTH",  # pathlib instead of os.path
+    "Q",    # quote escapes
     "RET",  # return statements
     "RSE",  # needless parentheses when raising
     "RUF",  # Ruff's own rules
@@ -33,6 +35,7 @@ select = [
     "T10",  # debugger calls left behind
     "UP",   # idioms of the target Python
     "W",    # pycodestyle warnings
+    "YTT",  # wrong sys.version checks
 ]
 # A width or a status code is clearer in the comparison itself than behind a name.
 ignore = ["PLR2004"]

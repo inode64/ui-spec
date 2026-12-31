@@ -1,9 +1,14 @@
 """Check the schema against the documents written by the editor."""
 
+import argparse
+import contextlib
 import json
 import re
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from jsonschema import Draft202012Validator
 from test_ui_spec import sample, uispec
@@ -55,13 +60,36 @@ class Schema(unittest.TestCase):
         self.validator.validate({"version": 1, "page": "/", "elements": {"x": {"selector": "#x"}}})
 
     def test_documents_in_the_documentation_follow_the_format(self):
-        example = re.compile(r"^```yaml\n(version: 1\npage: .+?)^```", re.MULTILINE | re.DOTALL)
+        block = re.compile(r"^```(yaml|json)\n(.+?)^```", re.MULTILINE | re.DOTALL)
         paths = [ROOT / "README.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "skills").rglob("*.md")]
-        documents = [(path.name, text) for path in paths for text in example.findall(path.read_text(encoding="utf-8"))]
-        self.assertTrue(documents)
-        for name, text in documents:
-            with self.subTest(name):
-                self.validator.validate(uispec.parse_yaml(text))
+        examples = [
+            (path.relative_to(ROOT).as_posix(), kind, text)
+            for path in paths
+            for kind, text in block.findall(path.read_text(encoding="utf-8"))
+        ]
+        self.assertTrue(examples)
+        configs = 0
+        for name, kind, text in examples:
+            with self.subTest(name=name, kind=kind):
+                if kind == "json":
+                    self.assertIsInstance(json.loads(text), (dict, list))
+                elif text.startswith("version: 1\npage:"):
+                    self.validator.validate(uispec.parse_yaml(text))
+                elif text.startswith("version: 1\nbrowser:"):
+                    configs += 1
+                    with (
+                        tempfile.TemporaryDirectory() as tmp,
+                        contextlib.chdir(tmp),
+                        mock.patch.object(uispec, "connection_error", return_value=None),
+                    ):
+                        Path(uispec.CONFIG_FILE).write_text(text, encoding="utf-8")
+                        for dev in (False, True):
+                            args = argparse.Namespace(url=None, dev=dev, panel=None, exclude=[])
+                            uispec.browser_settings(args)
+                else:
+                    wrapped = "version: 1\npage: /\nelements:\n" + textwrap.indent(text, "  ")
+                    self.validator.validate(uispec.parse_yaml(wrapped))
+        self.assertGreater(configs, 0)
 
     def test_isolated_checkout_example_lists_only_the_two_sample_tasks(self):
         path = ROOT / "examples/pending/checkout.yaml"
