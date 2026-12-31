@@ -868,6 +868,31 @@ class Overlay(unittest.TestCase):
         p.keyboard.press("Enter")
         expect(p.locator(".es")).to_have_text("#discount")
 
+    def test_arrows_follow_the_form_even_when_field_names_hide_its_properties(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <section id="section" style="padding-top:80px">
+                <form id="signup">
+                    <input id="email">
+                    <input name="firstElementChild">
+                    <input name="nextElementSibling">
+                </form>
+                <p id="after">After the form</p>
+            </section>
+            <input form="signup" name="parentElement">`)""")
+        p.click("[data-act=inspect]")
+        p.hover("#email")
+        for key, target in (
+            ("ArrowUp", "form#signup"),
+            ("ArrowDown", "input#email"),
+            ("ArrowUp", "form#signup"),
+            ("ArrowRight", "p#after"),
+            ("ArrowLeft", "form#signup"),
+            ("ArrowUp", "section#section"),
+        ):
+            p.keyboard.press(key)
+            self.assertEqual(p.locator(".hl-tag").text_content().split(" · ")[0], target, key)
+
     def test_arrows_go_through_a_wrapper_without_a_box(self):
         p = self.open()
         p.evaluate("""() => {

@@ -519,6 +519,13 @@
   }
   // A form returns its field named id or children instead of its own property.
   const idOf = (/** @type {Element} */ el) => el.getAttribute('id');
+  /**
+   * A field named parentElement would send an ancestor walk back into the form forever.
+   * @param {Element} el
+   * @param {'parentElement' | 'firstElementChild' | 'previousElementSibling' | 'nextElementSibling'} name
+   * @returns {Element | null}
+   */
+  const relative = (el, name) => Reflect.get(Element.prototype, name, el);
   function idSelector(/** @type {Element} */ el) {
     const id = idOf(el);
     return id ? `#${CSS.escape(id)}` : '';
@@ -529,11 +536,12 @@
   const single = (/** @type {string} */ selector, scope = /** @type {ParentNode} */ (document)) =>
     !!selector && isText(selector) && scope.querySelectorAll(selector).length === 1;
   /**
-   * @param {HTMLElement | SVGElement} target
+   * @param {Element} target
    * @returns {string}
    */
   function cssPath(target, scope = /** @type {ParentNode} */ (document)) {
-    const uiId = target.dataset?.uiId ? dataSelector('id', target.dataset.uiId) : '';
+    const dataId = target.getAttribute('data-ui-id');
+    const uiId = dataId ? dataSelector('id', dataId) : '';
     if (!single(idSelector(target), scope) && single(uiId, scope)) return uiId;
     const parts = [];
     let el = /** @type {Element | null} */ (target);
@@ -542,7 +550,7 @@
       if (single(path, scope)) return path;
       // SVG names such as foreignObject keep their case and a name such as o:p needs an escape.
       let s = CSS.escape(el.localName);
-      const p = el.parentElement;
+      const p = relative(el, 'parentElement');
       if (p) {
         const same = [...p.querySelectorAll(`:scope > ${s}`)];
         if (same.length > 1) s += `:nth-of-type(${same.indexOf(el) + 1})`;
@@ -556,9 +564,10 @@
   // means the element is in no view; '' that its view has no id or data-ui-view of its own to refer to.
   const VIEW = '[data-ui-view],[role=tabpanel],[role=dialog],dialog';
   function viewOf(/** @type {Element} */ el) {
-    const v = /** @type {HTMLElement | null | undefined} */ (el.parentElement?.closest(VIEW));
+    const v = relative(el, 'parentElement')?.closest(VIEW);
     if (!v) return null;
-    const own = v.dataset.uiView ? dataSelector('view', v.dataset.uiView) : idSelector(v);
+    const name = v.getAttribute('data-ui-view');
+    const own = name ? dataSelector('view', name) : idSelector(v);
     return single(own) ? own : '';
   }
   function stable(/** @type {string} */ selector) {
@@ -1148,8 +1157,10 @@ textarea{min-height:64px;resize:vertical}
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, c => ENTITIES[c] ?? c);
   const tagOf = (/** @type {Element} */ el) => el.tagName.toLowerCase() + (idOf(el) ? `#${idOf(el)}` : '');
   // The root element cannot be selected.
-  const parentOf = (/** @type {Element} */ el) =>
-    (el.parentElement !== document.documentElement && el.parentElement) || null;
+  function parentOf(/** @type {Element} */ el) {
+    const parent = relative(el, 'parentElement');
+    return parent === document.documentElement ? null : parent;
+  }
   function place(/** @type {HTMLElement} */ node, /** @type {DOMRect} */ rect, gap = 0) {
     Object.assign(node.style, {
       left: `${rect.left - gap}px`,
@@ -1215,7 +1226,7 @@ textarea{min-height:64px;resize:vertical}
     sel = /** @type {string | null} */ (null),
     tab = /** @type {'description' | 'devices' | keyof Edits} */ ('description');
   let mode = /** @type {'inspect' | 'pick' | null} */ (null),
-    hoverEl = /** @type {HTMLElement | SVGElement | null} */ (null),
+    hoverEl = /** @type {Element | null} */ (null),
     statusMsg = readError;
   // Pick an element writes into a text box of the element view: the one focused last in this tab, else the tab's
   // own box. lastBox keeps the selection that box had when it lost focus; pickTarget is the box being filled.
@@ -1803,7 +1814,7 @@ textarea{min-height:64px;resize:vertical}
         : 'Pick a reference'
     );
   }
-  function insertReference(/** @type {HTMLElement | SVGElement} */ el) {
+  function insertReference(/** @type {Element} */ el) {
     const target = pickTarget;
     setMode(null);
     pickTarget = null;
@@ -1831,7 +1842,7 @@ textarea{min-height:64px;resize:vertical}
       box.setSelectionRange(from + text.length, from + text.length);
     }
   }
-  /** @param {HTMLElement | SVGElement} el */
+  /** @param {Element} el */
   function selectElement(el) {
     setMode(null);
     const container = viewOf(el);
@@ -1842,7 +1853,7 @@ textarea{min-height:64px;resize:vertical}
     const exact = matches.filter(([, it]) => it.selector === selector);
     let [k] = exact.find(([, it]) => it.view === (container ?? '')) ?? exact[0] ?? matches[0] ?? [];
     if (k === undefined) {
-      k = [idOf(el), el.dataset?.uiId].find(v => isText(v) && v.trim()) || selector;
+      k = [idOf(el), el.getAttribute('data-ui-id')].find(v => isText(v) && v.trim()) || selector;
       if (elements[k]) k = container ? `${container} ${selector}` : selector;
       if (elements[k]) {
         setStatus('This key already belongs to another element. Check the spec.');
@@ -1856,7 +1867,7 @@ textarea{min-height:64px;resize:vertical}
     if (!isOpen) openPanel(true);
     else render();
   }
-  function choose(/** @type {HTMLElement | SVGElement} */ el) {
+  function choose(/** @type {Element} */ el) {
     if (currentPage() !== page) {
       setMode(null);
       syncPage();
@@ -1914,21 +1925,21 @@ textarea{min-height:64px;resize:vertical}
    * @param {'nextElementSibling' | 'previousElementSibling'} side
    */
   function firstShown(el, side) {
-    while (el && !reachable(el)) el = el[side];
+    while (el && !reachable(el)) el = relative(el, side);
     return el;
   }
   // A layer that covers another one hides it from the pointer, but not from these.
   /** @type {Record<string, (el: Element) => Element | null>} */
   const STEPS = {
     'ArrowUp': parentOf,
-    'ArrowDown': el => firstShown(el.firstElementChild, 'nextElementSibling'),
-    'ArrowLeft': el => firstShown(el.previousElementSibling, 'previousElementSibling'),
-    'ArrowRight': el => firstShown(el.nextElementSibling, 'nextElementSibling')
+    'ArrowDown': el => firstShown(relative(el, 'firstElementChild'), 'nextElementSibling'),
+    'ArrowLeft': el => firstShown(relative(el, 'previousElementSibling'), 'previousElementSibling'),
+    'ArrowRight': el => firstShown(relative(el, 'nextElementSibling'), 'nextElementSibling')
   };
   // A scroll container also hides elements that fall inside the window. The scroll of the body is that of the window.
   function outOfView(/** @type {Element} */ el) {
     const r = el.getBoundingClientRect();
-    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    for (let box = parentOf(el); box && box !== document.body; box = parentOf(box)) {
       if (!/auto|scroll/.test(getComputedStyle(box).overflow)) continue;
       const b = box.getBoundingClientRect();
       if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
@@ -1937,7 +1948,7 @@ textarea{min-height:64px;resize:vertical}
   }
   function stepTo(/** @type {Element | null} */ el) {
     if (!el) return;
-    hoverEl = /** @type {HTMLElement | SVGElement} */ (el);
+    hoverEl = el;
     if (outOfView(el)) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     showHl(el);
   }
