@@ -16,11 +16,16 @@
     "breakpoints": { "$ref": "#/$defs/breakpoints" },
     "elements": {
       "type": "object",
-      "propertyNames": { "pattern": "\\S" },
+      "propertyNames": { "$ref": "#/$defs/nonBlank" },
       "additionalProperties": { "$ref": "#/$defs/element" }
     }
   },
   "$defs": {
+    "nonBlank": {
+      "type": "string",
+      "description": "At least one character must remain after JavaScript trim().",
+      "pattern": "[^\\u0009-\\u000D \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
     "breakpoints": {
       "type": "object",
       "description": "Minimum widths in CSS pixels. The inspector and ui-spec check also enforce tablet < desktop. Widths below tablet are mobile.",
@@ -40,7 +45,7 @@
       "required": ["selector"],
       "additionalProperties": false,
       "properties": {
-        "selector": { "type": "string", "pattern": "\\S" },
+        "selector": { "$ref": "#/$defs/nonBlank" },
         "view": { "type": "string" },
         "label": { "type": "string" },
         "description": { "type": "string" },

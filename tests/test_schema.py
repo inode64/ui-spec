@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from jsonschema import Draft202012Validator
-from test_ui_spec import sample, uispec
+from test_ui_spec import parity_documents, sample, uispec
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "skills/ui-spec/references/schema.json"
@@ -42,6 +42,12 @@ class Schema(unittest.TestCase):
         self.assertEqual(schema["properties"]["version"]["const"], uispec.VERSION)
         self.assertEqual(schema["properties"]["page"]["maxLength"], uispec.PAGE_LIMIT)
         self.assertEqual(widths["desktop"]["maximum"], uispec.MAX_WIDTH)
+
+    def test_canonical_documents_from_the_helper_and_inspector_match_the_schema(self):
+        normalized, _ = parity_documents()
+        for _, document in normalized:
+            with self.subTest(document=document):
+                self.validator.validate(document)
 
     def test_examples_and_pending_fields(self):
         for path in (ROOT / "ui-spec").glob("*.yaml"):
@@ -111,6 +117,8 @@ class Schema(unittest.TestCase):
             sample("relative"),
             sample("/bad\x01page"),
             sample(selector=" "),
+            sample(selector="\ufeff"),
+            {**sample(), "elements": {" \ufeff\u2028": {"selector": "#pay"}}},
             sample(general="Unknown"),
             sample(devices={"watch": "Hidden"}),
             sample(breakpoints={"mobile": 0, "tablet": 700, "desktop": 960}),
