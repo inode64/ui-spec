@@ -927,6 +927,26 @@ class Overlay(unittest.TestCase):
                 self.assertEqual(p.locator(".hl").bounding_box(), p.locator("main").bounding_box())
                 expect(tag).to_be_in_viewport()
 
+    def test_arrows_reveal_an_offscreen_wrapper_without_a_box(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="start" style="margin-bottom:2000px">Start</div>
+            <div id="wrapper" style="display:contents"><div style="display:contents">
+                <div style="height:80px">Wrapped</div>
+            </div></div>
+            <div style="height:40px;overflow:auto">
+                <div id="row" style="height:40px">Row</div>
+                <span id="text" style="display:contents">Text only</span>
+            </div>`)""")
+        p.click("[data-act=inspect]")
+        for start, target in (("#start", "div#wrapper"), ("#row", "span#text")):
+            with self.subTest(target=target):
+                p.hover(start, position={"x": 5, "y": 5})
+                p.keyboard.press("ArrowRight")
+                expect(p.locator(".hl-tag")).to_contain_text(target)
+                expect(p.locator(".hl")).to_be_in_viewport(ratio=1)
+        self.assertGreater(p.evaluate("row.parentElement.scrollTop"), 0)
+
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()
         p.evaluate("""() => {

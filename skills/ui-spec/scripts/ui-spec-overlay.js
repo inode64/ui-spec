@@ -1944,24 +1944,35 @@ textarea{min-height:64px;resize:vertical}
     'ArrowLeft': el => firstShown(relative(el, 'previousElementSibling'), 'previousElementSibling'),
     'ArrowRight': el => firstShown(relative(el, 'nextElementSibling'), 'nextElementSibling')
   };
-  // Borders and scrollbars belong to the box, but hide anything behind them. Even overflow:hidden can scroll in JS.
-  function outOfView(/** @type {Element} */ el) {
+  // Borders and scrollbars belong to the box, but hide anything behind them. A null box denotes the viewport.
+  function revealIn(/** @type {Element} */ el, /** @type {Element | null} */ box) {
     const r = selectionRect(el);
-    if (offscreen(r)) return true;
-    for (let box = parentOf(el); box; box = parentOf(box)) {
-      if (!/auto|scroll|hidden/.test(getComputedStyle(box).overflow)) continue;
-      const b = box.getBoundingClientRect();
-      const top = b.top + box.clientTop,
-        left = b.left + box.clientLeft;
-      if (r.bottom <= top || r.top >= top + box.clientHeight || r.right <= left || r.left >= left + box.clientWidth)
-        return true;
+    if (!r.width && !r.height) return false;
+    const b = box?.getBoundingClientRect();
+    const top = (b?.top ?? 0) + (box?.clientTop ?? 0),
+      left = (b?.left ?? 0) + (box?.clientLeft ?? 0);
+    const bottom = top + (box?.clientHeight ?? innerHeight),
+      right = left + (box?.clientWidth ?? innerWidth);
+    const x = r.right <= left ? r.left - left : r.left >= right ? r.right - right : 0;
+    const y = r.bottom <= top ? r.top - top : r.top >= bottom ? r.bottom - bottom : 0;
+    if (!x && !y) return false;
+    // scrollIntoView handles all ancestors, but ignores display: contents. Move those containers one at a time.
+    if (getComputedStyle(el).display !== 'contents') {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return true;
     }
+    (box ?? window).scrollBy(x, y);
     return false;
   }
   function stepTo(/** @type {Element | null} */ el) {
     if (!el) return;
     hoverEl = el;
-    if (outOfView(el)) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    let box = parentOf(el);
+    while (box) {
+      if (/auto|scroll|hidden/.test(getComputedStyle(box).overflow) && revealIn(el, box)) break;
+      box = parentOf(box);
+    }
+    if (!box) revealIn(el, null);
     showHl(el);
   }
   const isToggleKey = (/** @type {KeyboardEvent} */ e) => e.altKey && e.shiftKey && e.code === 'KeyS';
