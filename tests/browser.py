@@ -991,6 +991,25 @@ class Overlay(unittest.TestCase):
                 expect(p.locator(".hl")).to_be_in_viewport(ratio=1)
         self.assertGreater(p.evaluate("row.parentElement.scrollTop"), 0)
 
+    def test_arrows_show_the_closest_side_of_a_wrapper_that_does_not_fit(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="first" style="margin-bottom:2000px">First</div>
+            <div id="wrapper"><div style="height:3000px">Tall</div></div>
+            <div id="last" style="margin-top:2000px">Last</div>`)""")
+        p.click("[data-act=inspect]")
+        # The browser scrolls to an element with a box, and a wrapper without one has to end in the same place.
+        for start, key in (("#first", "ArrowRight"), ("#last", "ArrowLeft")):
+            positions = []
+            for display in ("block", "contents"):
+                p.evaluate("display => { wrapper.style.display = display; }", display)
+                p.hover(start, position={"x": 5, "y": 5})
+                p.keyboard.press(key)
+                expect(p.locator(".hl-tag")).to_contain_text("div#wrapper")
+                positions.append(p.evaluate("scrollY"))
+            with self.subTest(key=key):
+                self.assertEqual(*positions)
+
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()
         p.evaluate("""() => {

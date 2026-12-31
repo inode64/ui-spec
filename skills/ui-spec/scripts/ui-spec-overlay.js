@@ -1962,6 +1962,18 @@ textarea{min-height:64px;resize:vertical}
     'ArrowLeft': el => firstShown(relative(el, 'previousElementSibling'), 'previousElementSibling'),
     'ArrowRight': el => firstShown(relative(el, 'nextElementSibling'), 'nextElementSibling')
   };
+  /**
+   * How far scrollIntoView goes with 'nearest'. It shows the closest side of what does not fit.
+   * @param {number} start
+   * @param {number} end
+   * @param {number} from
+   * @param {number} to
+   */
+  function distance(start, end, from, to) {
+    if (end > from && start < to) return 0;
+    const fits = end - start <= to - from;
+    return start >= to === fits ? end - to : start - from;
+  }
   // Borders and scrollbars belong to the box, but hide anything behind them. A null box denotes the viewport.
   function revealIn(/** @type {Element} */ el, /** @type {Element | null} */ box) {
     const r = selectionRect(el);
@@ -1971,8 +1983,8 @@ textarea{min-height:64px;resize:vertical}
       left = (b?.left ?? 0) + (box?.clientLeft ?? 0);
     const bottom = top + (box?.clientHeight ?? innerHeight),
       right = left + (box?.clientWidth ?? innerWidth);
-    const x = r.right <= left ? r.left - left : r.left >= right ? r.right - right : 0;
-    const y = r.bottom <= top ? r.top - top : r.top >= bottom ? r.bottom - bottom : 0;
+    const x = distance(r.left, r.right, left, right),
+      y = distance(r.top, r.bottom, top, bottom);
     if (!x && !y) return false;
     // scrollIntoView handles all ancestors, but ignores display: contents. Move those containers one at a time.
     if (getComputedStyle(el).display !== 'contents') {
