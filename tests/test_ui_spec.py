@@ -606,6 +606,67 @@ class Check(unittest.TestCase):
                 code = uispec.main(["check", "--dir", str(folder), *options])
             return code, output.getvalue()
 
+    def test_the_launch_settings_are_validated_without_opening_a_browser(self):
+        site = f"version: 1\nbrowser:\n  url: {ALLOWED}\n"
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(socket, "create_connection") as connect,
+        ):
+            Path("ui-spec").mkdir()
+            Path("ui-spec/cart.yaml").write_text(encode(sample()))
+            for text, message in (
+                ("version: 1\nbrowser: {url: [", "invalid YAML"),
+                ("", "the file is empty"),
+                ("browser:\n  url: https://shop.example\n", "requires version: 1"),
+                (site + "  browser: chromium\n", "unknown field 'browser' in browser"),
+                (site + "server:\n  port: 80\n", "unknown field 'server'"),
+                (site + "  panel: closed\n", "browser.panel must be open or collapsed"),
+                (site + "  exclude: [private]\n", "exclude a path"),
+                (site + "  engine: firefox\n", "Chromium"),
+                (site + "development:\n  url: http://example.org\n", "development.url: use HTTPS"),
+            ):
+                for options in ([], ["--pending"], ["--json"]):
+                    Path(uispec.CONFIG_FILE).write_text(text)
+                    with (
+                        self.subTest(text=text, options=options),
+                        contextlib.redirect_stdout(io.StringIO()) as out,
+                    ):
+                        self.assertEqual(uispec.main(["check", *options]), 1)
+                        self.assertIn(message, out.getvalue())
+                        if "--json" in options:
+                            report = json.loads(out.getvalue())
+                            self.assertEqual([error["file"] for error in report["errors"]], [uispec.CONFIG_FILE])
+                            # The documents are still read.
+                            self.assertEqual([file["page"] for file in report["files"]], ["/cart"])
+                        else:
+                            self.assertIn(f"error: {uispec.CONFIG_FILE}: ", out.getvalue())
+                            self.assertIn("Show the count", out.getvalue())
+            Path(uispec.CONFIG_FILE).write_text(site)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(uispec.main(["check", "--pending"]), 0)
+            self.assertNotIn(uispec.CONFIG_FILE, out.getvalue())
+        connect.assert_not_called()
+
+    def test_the_launch_settings_beside_the_documents_are_not_a_page(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            Path("cart.yaml").write_text(encode(sample()))
+            Path(uispec.CONFIG_FILE).write_text(f"version: 1\nbrowser:\n  url: {ALLOWED}\n")
+            for directory in (".", tmp):
+                for command in (["check"], ["clean", "--chat", "--dry-run"]):
+                    with (
+                        self.subTest(directory=directory, command=command),
+                        contextlib.redirect_stdout(io.StringIO()) as out,
+                    ):
+                        self.assertEqual(uispec.main([*command, "--dir", directory]), 0)
+                        self.assertIn("cart.yaml", out.getvalue())
+            # Anywhere else the file has no effect, so it is reported as the misplaced file that it is.
+            Path("specs").mkdir()
+            Path(uispec.CONFIG_FILE).rename(Path("specs") / uispec.CONFIG_FILE)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(uispec.main(["check", "--dir", "specs"]), 1)
+            self.assertIn("unknown field 'browser'", out.getvalue())
+
     def test_first_save_and_empty_directory(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()) as errors:
             folder = Path(temporary) / "ui-spec"

@@ -823,7 +823,23 @@ def first_available(urls: Sequence[str], source: str) -> str:
     raise SpecError(f"no site in {source} accepts connections")
 
 
-def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+def path_prefixes(paths: Iterable[str]) -> list[str]:
+    # The bridge compares decoded paths, and one copied from the address bar comes encoded.
+    prefixes = [unquote(path).rstrip("/") for path in paths]
+    if any(not prefix.startswith("/") or "?" in prefix or "#" in prefix for prefix in prefixes):
+        raise SpecError("exclude a path such as /account/auth")
+    return prefixes
+
+
+class LaunchSettings(TypedDict):
+    browser: list[str]
+    development: list[str]
+    exclude: list[str]
+    panel: str
+
+
+def read_config() -> LaunchSettings:
+    """Validate the launch settings of the application. An absent file sets nothing."""
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
     path = Path(CONFIG_FILE)
     config: dict[str, Any] = {}
@@ -836,31 +852,37 @@ def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":
         raise SpecError("open supports Chromium with a temporary profile")
     dev = _mapping(config.get("development"), "development", ("url",))
-    if url := args.url:
-        browser_target(url)
-        sites = [url]
-    else:
-        lists = {"browser": configured_sites(browser, "browser"), "development": configured_sites(dev, "development")}
-        section = "development" if args.dev else "browser"
-        if not lists[section]:
-            raise SpecError(f"pass a URL or set {section}.url in {path}")
-        # Never go on to the other section: actions are real, and that could turn a stopped development server
-        # into work on the live site.
-        url = first_available(lists[section], f"{section}.url")
-        sites = list(dict.fromkeys([*lists["browser"], *lists["development"]]))
     exclude = browser.get("exclude")
     if exclude is None:
         exclude = []
     if not isinstance(exclude, list) or not all(isinstance(item, str) for item in exclude):
         raise SpecError("browser.exclude must be a list of path prefixes")
-    # The bridge compares decoded paths, and one copied from the address bar comes encoded.
-    prefixes = [unquote(item).rstrip("/") for item in [*exclude, *args.exclude]]
-    if any(not item.startswith("/") or "?" in item or "#" in item for item in prefixes):
-        raise SpecError("exclude a path such as /account/auth")
-    panel = args.panel or browser.get("panel", "collapsed")
+    panel = browser.get("panel", "collapsed")
     if panel not in PANEL_CHOICES:
         raise SpecError("browser.panel must be open or collapsed")
-    return url, {"sites": sites, "exclude": prefixes, "panel": panel}
+    return {
+        "browser": configured_sites(browser, "browser"),
+        "development": configured_sites(dev, "development"),
+        "exclude": path_prefixes(exclude),
+        "panel": panel,
+    }
+
+
+def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    config = read_config()
+    if url := args.url:
+        browser_target(url)
+        sites = [url]
+    else:
+        section, urls = ("development", config["development"]) if args.dev else ("browser", config["browser"])
+        if not urls:
+            raise SpecError(f"pass a URL or set {section}.url in {CONFIG_FILE}")
+        # Never go on to the other section: actions are real, and that could turn a stopped development server
+        # into work on the live site.
+        url = first_available(urls, f"{section}.url")
+        sites = list(dict.fromkeys([*config["browser"], *config["development"]]))
+    exclude = [*config["exclude"], *path_prefixes(args.exclude)]
+    return url, {"sites": sites, "exclude": exclude, "panel": args.panel or config["panel"]}
 
 
 def browser_executable(explicit: str | None) -> str:
@@ -1096,12 +1118,28 @@ def spec_paths(folder: Path, page: str | None = None) -> list[Path]:
         raise SpecError(f"not a directory. {hint}")
     if page is not None:
         return [folder / file_name(page)]
-    return sorted(path for path in folder.iterdir() if path.name.endswith(EXTENSION))
+    documents = {path for path in folder.iterdir() if path.name.endswith(EXTENSION)}
+    if folder.samefile("."):
+        # The launch settings share the folder with --dir . and no page has this file name.
+        documents.discard(folder / CONFIG_FILE)
+    return sorted(documents)
+
+
+def config_error() -> str | None:
+    try:
+        read_config()
+    except (OSError, *INVALID) as err:
+        return problem(err)
+    return None
 
 
 def check(args: argparse.Namespace) -> int:
     folder = Path(args.dir)
     report: dict[str, Any] = {"version": 1, "files": [], "errors": [], "warnings": []}
+    if error := config_error():
+        report["errors"].append({"file": CONFIG_FILE, "message": error})
+        if not args.json:
+            print(f"error: {CONFIG_FILE}: {error}")
     try:
         paths = spec_paths(folder)
     except (OSError, SpecError) as err:
@@ -1424,7 +1462,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     serve_parser = commands.add_parser("serve", help="save the overlay's specs into the repository")
     serve_parser.set_defaults(run=serve)
-    check_parser = commands.add_parser("check", help="check every spec of the directory")
+    check_parser = commands.add_parser("check", help=f"check every spec of the directory and {CONFIG_FILE}")
     check_parser.set_defaults(run=check)
     check_parser.add_argument("--pending", action="store_true", help="only show pending tasks, errors and warnings")
     check_parser.add_argument("--revisions", action="store_true", help="show file revisions and number chat messages")

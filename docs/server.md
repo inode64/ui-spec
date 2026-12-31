@@ -90,6 +90,7 @@ The inspector works on all of these sites, and their pages can read the addresse
 A URL passed in the command opens only that site, without the menu.
 
 An explicit URL or panel state takes precedence. Command-line exclusions add to configured ones.
+`open` stops on any invalid setting in the file, and [`check`](#check) reports it without opening a browser.
 Only the Chromium engine and temporary profile are supported. All the sites share the same documents
 for matching routes. Use separate directories for unrelated applications.
 
@@ -218,6 +219,8 @@ npx ui-spec check [--root PATH] [--dir ui-spec] [--pending] [--revisions] [--jso
 For every `*.yaml` file in the directory, the command applies the same strict reader as the server, checks
 the file name against `page` and warns when an element with rules or pending work lacks a direct
 `id` or `data-ui-id` selector.
+If the application root has a `ui-spec.config.yaml`, the command also validates those
+[launch settings](#optional-defaults), without connecting to any site.
 It counts elements and permanent rules and lists pending `chat` and `before` entries per file.
 Both `rules` and `chat` accept free text in any language. A structural error
 sets exit status 1, so you can run it in CI or a hook.

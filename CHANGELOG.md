@@ -13,6 +13,8 @@
 - Accept a list of sites in `browser.url` and `development.url`. `open` visits the first one that accepts
   connections.
 - Switch between the configured sites from the panel in the browser of `open`.
+- Validate `ui-spec.config.yaml` in `check`, so that CI finds a broken file before someone runs `open`.
+  `open URL` also stops on an invalid `url` or `panel` in the file, even if the command replaces it.
 
 ### Fixed in the inspector
 
@@ -75,6 +77,8 @@
   process stayed behind and kept the port.
 - Reject a key or a selector made only of U+FEFF. The inspector could not open the file.
 - Answer HEAD requests with 405, like other unsupported methods, and malformed URLs with 400.
+- Leave `ui-spec.config.yaml` out of the documents that `check --dir .` and `clean --dir .` read. They took
+  it for an invalid page.
 - Read an empty `exclude:` in `ui-spec.config.yaml` as no exclusions, like an empty `url:`.
 
 ## 1.0.0
