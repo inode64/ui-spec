@@ -92,7 +92,8 @@ A URL passed in the command opens only that site, without the menu.
 
 An explicit URL or panel state takes precedence. Command-line exclusions add to configured ones.
 A field left empty counts as absent.
-`open` stops on any invalid setting in the file, and [`check`](#check) reports it without opening a browser.
+`open` stops on an invalid setting in the file unless the command replaces its value. [`check`](#check) reports it
+in both cases, without opening a browser.
 Only the Chromium engine and temporary profile are supported. All the sites share the same documents
 for matching routes. Use separate directories for unrelated applications.
 

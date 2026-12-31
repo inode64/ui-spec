@@ -845,8 +845,8 @@ class LaunchSettings(TypedDict):
     panel: str
 
 
-def read_config() -> LaunchSettings:
-    """Validate the launch settings of the application. An absent file sets nothing."""
+def read_config(replaced: Collection[str] = ()) -> LaunchSettings:
+    """Validate the launch settings of the application, except the replaced fields. An absent file sets nothing."""
     # Keep launch settings outside ui-spec/ so /config remains a valid page.
     path = Path(CONFIG_FILE)
     config: dict[str, Any] = {}
@@ -857,7 +857,7 @@ def read_config() -> LaunchSettings:
             raise SpecError(f"{path} requires version: 1")
     fields = _mapping(config.get("browser"), "browser", ("url", "exclude", "panel", "engine", "profile"))
     # A field left empty counts as absent, as an empty section does.
-    browser = {name: value for name, value in fields.items() if value is not None}
+    browser = {name: value for name, value in fields.items() if value is not None and name not in replaced}
     if browser.get("engine", "chromium") != "chromium" or browser.get("profile", "temporary") != "temporary":
         raise SpecError("open supports Chromium with a temporary profile")
     dev = _mapping(config.get("development"), "development", ("url",))
@@ -869,14 +869,15 @@ def read_config() -> LaunchSettings:
         raise SpecError("browser.panel must be open or collapsed")
     return {
         "browser": configured_sites(browser, "browser"),
-        "development": configured_sites(dev, "development"),
+        "development": [] if "url" in replaced else configured_sites(dev, "development"),
         "exclude": path_prefixes(exclude),
         "panel": panel,
     }
 
 
 def browser_settings(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
-    config = read_config()
+    # A wrong value that the command replaces does not stop it. check still reports it.
+    config = read_config([name for name in ("url", "panel") if getattr(args, name)])
     if url := args.url:
         browser_target(url)
         sites = {"browser": [url]}

@@ -20,7 +20,6 @@
 - Switch between the configured sites from the panel in the browser of `open`. The menu keeps the addresses of
   `browser.url` apart from those of `development.url`.
 - Validate `ui-spec.config.yaml` in `check`, so that CI finds a broken file before someone runs `open`.
-  `open URL` also stops on an invalid `url` or `panel` in the file, even if the command replaces it.
 
 ### Fixed in the inspector
 

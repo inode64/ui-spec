@@ -1293,6 +1293,36 @@ class OpenBrowser(unittest.TestCase):
             Path(uispec.CONFIG_FILE).write_text("version:\n")
             self.assertIn("requires version: 1", uispec.config_error())
 
+    def test_the_command_replaces_a_wrong_url_or_panel(self):
+        parser = argparse.ArgumentParser()
+        uispec.add_open_parser(parser.add_subparsers())
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            for text, flags, message in (
+                ("browser:\n  url: http://example.org\n", [ALLOWED], "browser.url: use HTTPS"),
+                ("development:\n  url: [null]\n", [ALLOWED], "development.url must be a URL"),
+                (f"browser:\n  url: {ALLOWED}\n  panel: closed\n", ["--panel", "open"], "browser.panel must be"),
+            ):
+                with self.subTest(text=text):
+                    Path(uispec.CONFIG_FILE).write_text("version: 1\n" + text)
+                    url, settings = uispec.browser_settings(parser.parse_args(["open", *flags]))
+                    self.assertEqual((url, settings["sites"]["browser"]), (ALLOWED, [ALLOWED]))
+                    self.assertEqual(settings["panel"], "open" if "--panel" in flags else "collapsed")
+                    self.assertIn(message, uispec.config_error())
+                    # Each flag only replaces its own field.
+                    other = [] if ALLOWED in flags else [ALLOWED]
+                    with self.assertRaisesRegex(uispec.SpecError, message):
+                        uispec.browser_settings(parser.parse_args(["open", *other]))
+            both = parser.parse_args(["open", ALLOWED, "--panel", "open"])
+            for text, message in (
+                ("  exclude: [private]\n", "exclude a path"),
+                ("  engine: firefox\n", "Chromium"),
+                ("  browser: chromium\n", "unknown field"),
+            ):
+                with self.subTest(text=text):
+                    Path(uispec.CONFIG_FILE).write_text("version: 1\nbrowser:\n" + text)
+                    with self.assertRaisesRegex(uispec.SpecError, message):
+                        uispec.browser_settings(both)
+
     def test_a_repeated_address_appears_once_as_the_live_site(self):
         config = {
             "version": 1,
