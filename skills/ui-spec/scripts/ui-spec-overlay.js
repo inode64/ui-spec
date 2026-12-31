@@ -82,6 +82,7 @@
   const DEVICES = Object.keys(DEVICE);
   const WIDTHS = Object.keys(DEFAULT_BREAKPOINTS);
   const WIDTH_ERROR = 'Use whole widths in pixels with 0 < tablet < desktop.';
+  const sameWidths = (a, b) => WIDTHS.every(k => a[k] === b[k]);
   function validWidths(b) {
     return WIDTHS.every(k => Number.isSafeInteger(b[k])) && 0 < b.tablet && b.tablet < b.desktop;
   }
@@ -261,10 +262,10 @@
       const old = Object.hasOwn(before, field) ? before[field] : saved;
       let reverted;
       if (field === 'breakpoints') {
-        if (saved && current && WIDTHS.every(k => saved[k] === current[k])) continue;
+        if (saved && current && sameWidths(saved, current)) continue;
         const original = old || breakpointsFor(base);
         const target = breakpointsFor(state, item);
-        reverted = old === current || WIDTHS.every(k => original[k] === target[k]);
+        reverted = old === current || sameWidths(original, target);
       } else reverted = comparable(old || '') === comparable(current || '');
       if (reverted) delete before[field];
       else before[field] = old;
@@ -1368,6 +1369,23 @@ textarea{min-height:64px;resize:vertical}
       <div class="acts"><button data-act="parent">Select the parent</button><button data-act="copy-el">Copy prompt for this element</button><button class="danger" data-act="del-el">Remove from the spec</button></div>`;
   }
 
+  function updateMark(box, k, it, r, rightEdge) {
+    const cls = pendingCount(it) ? 'w' : '';
+    const placement =
+      r.top >= 0 && r.top < MARK_HEIGHT + MARK_GAP ? (r.height < MARK_HEIGHT * 2 ? 'below' : 'inset') : '';
+    box.className = `mk ${cls} ${placement}${k === sel ? ' sel' : ''}`;
+    place(box, r, MARK_GAP);
+    const button = box.firstChild,
+      label = it.label || k;
+    // Keep the label reachable when only the right end of its element sits behind the panel.
+    const overlap = r.right - rightEdge + LABEL_MARGIN;
+    button.style.right = r.left < rightEdge && overlap > 0 ? `${overlap}px` : '';
+    if (button.textContent !== label) {
+      button.textContent = label;
+      button.title = `Edit ${label}`;
+      button.setAttribute('aria-label', button.title);
+    }
+  }
   function drawMarks() {
     if (!isOpen || page !== currentPage()) {
       marks.replaceChildren();
@@ -1382,7 +1400,6 @@ textarea{min-height:64px;resize:vertical}
       if (!el || !visible(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-      const cls = pendingCount(it) ? 'w' : '';
       let box = unused.get(k);
       if (!box) {
         box = document.createElement('div');
@@ -1391,20 +1408,7 @@ textarea{min-height:64px;resize:vertical}
         marks.append(box);
       }
       unused.delete(k);
-      const placement =
-        r.top >= 0 && r.top < MARK_HEIGHT + MARK_GAP ? (r.height < MARK_HEIGHT * 2 ? 'below' : 'inset') : '';
-      box.className = `mk ${cls} ${placement}${k === sel ? ' sel' : ''}`;
-      place(box, r, MARK_GAP);
-      const button = box.firstChild,
-        label = it.label || k;
-      // Keep the label reachable when only the right end of its element sits behind the panel.
-      const overlap = r.right - rightEdge + LABEL_MARGIN;
-      button.style.right = r.left < rightEdge && overlap > 0 ? `${overlap}px` : '';
-      if (button.textContent !== label) {
-        button.textContent = label;
-        button.title = `Edit ${label}`;
-        button.setAttribute('aria-label', button.title);
-      }
+      updateMark(box, k, it, r, rightEdge);
     }
     for (const box of unused.values()) box.remove();
   }
@@ -1789,166 +1793,137 @@ textarea{min-height:64px;resize:vertical}
     if (edit) $(`[data-act=edit-entry][data-i="${edit.index}"]`).focus();
   }
 
+  function updateWidths(act) {
+    const target = widthTarget();
+    if (act === 'apply-widths') target.breakpoints = target.draft.breakpoints;
+    if (act === 'reset-widths') target.breakpoints = null;
+    delete target.draft.breakpoints;
+    renderEdit();
+  }
+
   // Every data-act is on a button, and each button carries the data attributes that its own action reads.
   /** @typedef {HTMLButtonElement & { dataset: Record<'act' | 'd' | 'field' | 'i' | 'scope' | 't', string> }} ActionButton */
+  /** @type {Record<string, (b: ActionButton, e: MouseEvent, it: any) => void | Promise<void>>} */
+  const ACTIONS = {
+    'toggle': () => openPanel(!isOpen),
+    'move-panel': () => {
+      const flipped = layout.classList.toggle(FLIPPED);
+      showMoveDirection();
+      redraw();
+      try {
+        localStorage.setItem(PANEL_POSITION, flipped ? FLIPPED : 'default');
+      } catch {
+        /* Keep the position for this page even without storage. */
+      }
+    },
+    'move-banner': b => {
+      b.textContent = banner.classList.toggle('bottom') ? 'Move up' : 'Move down';
+    },
+    'scope': b => switchScope(b.dataset.scope),
+    'inspect': () => setMode(mode === 'inspect' ? null : 'inspect'),
+    'cancel-mode': () => setMode(null),
+    'list': () => showList(),
+    'open': (b, e) => openElement(b.dataset.k ?? b.value, !e.detail || matchMedia('(hover:hover)').matches),
+    'tab': b => {
+      tab = b.dataset.t;
+      render();
+    },
+    'edit-field': b => {
+      const field = boxOf({ attr: 'f', name: b.dataset.field });
+      field.focus();
+      field.select();
+    },
+    'edit-widths': () => {
+      const target = widthTarget();
+      target.draft.breakpoints = { ...breakpointsFor(active.state, target) };
+      renderEdit();
+      $('[data-width=tablet]').focus();
+    },
+    'apply-widths': b => updateWidths(b.dataset.act),
+    'cancel-widths': b => updateWidths(b.dataset.act),
+    'reset-widths': b => updateWidths(b.dataset.act),
+    'add-dev': b => {
+      const d = b.dataset.d;
+      if (added.sel !== sel) added = { sel, list: [] };
+      added.list.push(d);
+      render();
+      boxOf({ attr: 'f', name: `devices.${d}` })?.focus();
+    },
+    'del-dev': (b, _, it) => {
+      const d = b.dataset.d;
+      it.devices[d] = '';
+      added.list = added.list.filter(x => x !== d);
+      renderEdit();
+    },
+    'export': () => showModal('yaml'),
+    'recover': () => {
+      showModal('import', browserCopy(active.key) || '');
+      mst('Review this browser copy. Only Save writes to the repository.');
+    },
+    'mclose': () => {
+      $('.modal').hidden = true;
+    },
+    'mtab': b => showModal(b.dataset.t),
+    'mcopy': () => copy($('.mt').value),
+    'mdl': b => {
+      download(b.dataset.name, $('.mt').value);
+      mst('If nothing downloads, use Copy');
+    },
+    'imp-replace': () => importSpec(true),
+    'imp-merge': () => importSpec(false),
+    'reload': () => {
+      if (saving) return;
+      if (dirty() && !confirm('Discard your unsaved changes and read the file again?')) return;
+      if (currentPage() !== page || !CFG.endpoint) switchPage(currentPage());
+      else loadRemote();
+    },
+    'save': () => save(),
+    'pick': () => {
+      pickTarget = pickBox();
+      setMode('pick');
+    },
+    'edit-entry': (b, _, it) => {
+      const index = +b.dataset.i;
+      const text = it[tab][index];
+      it.draft.edits[tab] = { index, text };
+      lastBox = null;
+      renderEdit();
+      $('#entry-text').focus();
+    },
+    'add-rules': (b, _, it) => finishEntry(it, b.dataset.act),
+    'add-chat': (b, _, it) => finishEntry(it, b.dataset.act),
+    'add-save-chat': (b, _, it) => finishEntry(it, b.dataset.act),
+    'apply-entry': (b, _, it) => finishEntry(it, b.dataset.act),
+    'cancel-entry': (b, _, it) => finishEntry(it, b.dataset.act),
+    'del-rule': (b, _, it) => {
+      it[tab].splice(+b.dataset.i, 1);
+      renderEdit();
+    },
+    'del-chat': (b, _, it) => {
+      it[tab].splice(+b.dataset.i, 1);
+      renderEdit();
+    },
+    'done-change': (b, _, it) => {
+      if (saving) return;
+      delete it.before[b.dataset.field];
+      renderEdit('Save to clear the verified change.');
+    },
+    'parent': (_, __, it) => {
+      const el = it && find(it);
+      const parent = el && parentOf(el);
+      if (parent) choose(parent);
+    },
+    'copy-el': () => copy(prompt(sel), true),
+    'del-el': () => {
+      // The button belongs to the view of the selected element.
+      delete active.state.elements[/** @type {string} */ (sel)];
+      showList(true);
+    }
+  };
   onPanel('click', async (e, target) => {
     const b = /** @type {ActionButton | null} */ (target.closest('[data-act]'));
-    if (!b) return;
-    const act = b.dataset.act;
-    const it = selectedItem();
-    switch (act) {
-      case 'toggle':
-        openPanel(!isOpen);
-        break;
-      case 'move-panel': {
-        const flipped = layout.classList.toggle(FLIPPED);
-        showMoveDirection();
-        redraw();
-        try {
-          localStorage.setItem(PANEL_POSITION, flipped ? FLIPPED : 'default');
-        } catch {
-          /* Keep the position for this page even without storage. */
-        }
-        break;
-      }
-      case 'move-banner':
-        b.textContent = banner.classList.toggle('bottom') ? 'Move up' : 'Move down';
-        break;
-      case 'scope':
-        switchScope(b.dataset.scope);
-        break;
-      case 'inspect':
-        setMode(mode === 'inspect' ? null : 'inspect');
-        break;
-      case 'cancel-mode':
-        setMode(null);
-        break;
-      case 'list':
-        showList();
-        break;
-      case 'open':
-        openElement(b.dataset.k ?? b.value, !e.detail || matchMedia('(hover:hover)').matches);
-        break;
-      case 'tab':
-        tab = b.dataset.t;
-        render();
-        break;
-      case 'edit-field': {
-        const field = boxOf({ attr: 'f', name: b.dataset.field });
-        field.focus();
-        field.select();
-        break;
-      }
-      case 'edit-widths': {
-        const target = widthTarget();
-        target.draft.breakpoints = { ...breakpointsFor(active.state, target) };
-        renderEdit();
-        $('[data-width=tablet]').focus();
-        break;
-      }
-      case 'apply-widths':
-      case 'cancel-widths':
-      case 'reset-widths': {
-        const target = widthTarget();
-        if (act === 'apply-widths') target.breakpoints = target.draft.breakpoints;
-        if (act === 'reset-widths') target.breakpoints = null;
-        delete target.draft.breakpoints;
-        renderEdit();
-        break;
-      }
-      case 'add-dev': {
-        const d = b.dataset.d;
-        if (added.sel !== sel) added = { sel, list: [] };
-        added.list.push(d);
-        render();
-        boxOf({ attr: 'f', name: `devices.${d}` })?.focus();
-        break;
-      }
-      case 'del-dev': {
-        const d = b.dataset.d;
-        it.devices[d] = '';
-        added.list = added.list.filter(x => x !== d);
-        renderEdit();
-        break;
-      }
-      case 'export':
-        showModal('yaml');
-        break;
-      case 'recover':
-        showModal('import', browserCopy(active.key) || '');
-        mst('Review this browser copy. Only Save writes to the repository.');
-        break;
-      case 'mclose':
-        $('.modal').hidden = true;
-        break;
-      case 'mtab':
-        showModal(b.dataset.t);
-        break;
-      case 'mcopy':
-        await copy($('.mt').value);
-        break;
-      case 'mdl':
-        download(b.dataset.name, $('.mt').value);
-        mst('If nothing downloads, use Copy');
-        break;
-      case 'imp-replace':
-      case 'imp-merge':
-        importSpec(act === 'imp-replace');
-        break;
-      case 'reload':
-        if (saving) break;
-        if (dirty() && !confirm('Discard your unsaved changes and read the file again?')) break;
-        if (currentPage() !== page || !CFG.endpoint) switchPage(currentPage());
-        else loadRemote();
-        break;
-      case 'save':
-        await save();
-        break;
-      case 'pick':
-        pickTarget = pickBox();
-        setMode('pick');
-        break;
-      case 'edit-entry': {
-        const index = +b.dataset.i;
-        const text = it[tab][index];
-        it.draft.edits[tab] = { index, text };
-        lastBox = null;
-        renderEdit();
-        $('#entry-text').focus();
-        break;
-      }
-      case 'add-rules':
-      case 'add-chat':
-      case 'add-save-chat':
-      case 'apply-entry':
-      case 'cancel-entry':
-        await finishEntry(it, act);
-        break;
-      case 'del-rule':
-      case 'del-chat':
-        it[tab].splice(+b.dataset.i, 1);
-        renderEdit();
-        break;
-      case 'done-change':
-        if (saving) break;
-        delete it.before[b.dataset.field];
-        renderEdit('Save to clear the verified change.');
-        break;
-      case 'parent': {
-        const el = it && find(it);
-        const parent = el && parentOf(el);
-        if (parent) choose(parent);
-        break;
-      }
-      case 'copy-el':
-        await copy(prompt(sel), true);
-        break;
-      case 'del-el':
-        // The button belongs to the view of the selected element.
-        delete active.state.elements[/** @type {string} */ (sel)];
-        showList(true);
-        break;
-    }
+    if (!b || !Object.hasOwn(ACTIONS, b.dataset.act)) return;
+    await ACTIONS[b.dataset.act]?.(b, e, selectedItem());
   });
   root.addEventListener('input', e => {
     const t = /** @type {HTMLInputElement} */ (e.target);
