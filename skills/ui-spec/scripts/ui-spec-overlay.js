@@ -1914,10 +1914,20 @@ textarea{min-height:64px;resize:vertical}
     'ArrowLeft': el => firstShown(el.previousElementSibling, 'previousElementSibling'),
     'ArrowRight': el => firstShown(el.nextElementSibling, 'nextElementSibling')
   };
+  // A scroll container also hides elements that fall inside the window. The scroll of the body is that of the window.
+  function outOfView(/** @type {Element} */ el) {
+    const r = el.getBoundingClientRect();
+    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(box).overflow)) continue;
+      const b = box.getBoundingClientRect();
+      if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
+    }
+    return offscreen(r);
+  }
   function stepTo(/** @type {Element | null} */ el) {
     if (!el) return;
     hoverEl = /** @type {HTMLElement | SVGElement} */ (el);
-    if (offscreen(el.getBoundingClientRect())) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (outOfView(el)) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     showHl(el);
   }
   const isToggleKey = (/** @type {KeyboardEvent} */ e) => e.altKey && e.shiftKey && e.code === 'KeyS';

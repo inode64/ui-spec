@@ -917,6 +917,36 @@ class Overlay(unittest.TestCase):
         expect(p.locator(".hl-tag")).to_contain_text("body")
         self.assertEqual(p.evaluate("scrollY"), before)
 
+    def test_arrows_scroll_the_container_of_the_next_element(self):
+        p = self.open()
+        p.evaluate("""() => {
+            const box = document.createElement('div');
+            box.id = 'box';
+            box.style.cssText = 'height:80px;width:200px;overflow:auto';
+            for (const id of ['first', 'middle', 'last']) {
+                const row = document.createElement('div');
+                row.id = id;
+                row.textContent = id;
+                row.style.height = id === 'middle' ? '150px' : '20px';
+                box.append(row);
+            }
+            document.body.prepend(box);
+        }""")
+        p.click("[data-act=inspect]")
+        p.hover("#first", position={"x": 5, "y": 5})
+        p.keyboard.press("ArrowRight")
+        # A row that is partly in view stays where it is.
+        expect(p.locator(".hl-tag")).to_contain_text("div#middle")
+        self.assertEqual(p.evaluate("box.scrollTop"), 0)
+        p.keyboard.press("ArrowRight")
+        expect(p.locator(".hl-tag")).to_contain_text("div#last")
+        self.assertGreater(p.evaluate("box.scrollTop"), 0)
+        self.assertEqual(p.evaluate("scrollY"), 0)
+        box, row, mark = (p.locator(selector).bounding_box() for selector in ("#box", "#last", ".hl"))
+        self.assertGreaterEqual(row["y"], box["y"])
+        self.assertLessEqual(row["y"] + row["height"], box["y"] + box["height"])
+        self.assertEqual(mark, row)
+
     def test_disabled_controls_can_be_selected(self):
         # Chromium sends no click to them nor to what they contain.
         for touch in (False, True):
