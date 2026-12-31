@@ -643,7 +643,9 @@ class Check(unittest.TestCase):
                 (site + "server:\n  port: 80\n", "unknown field 'server'"),
                 (site + "  panel: closed\n", "browser.panel must be open or collapsed"),
                 (site + "  exclude: [private]\n", "exclude a path"),
+                (site + '  exclude: ["/\\ud800"]\n', "excluded path must be valid Unicode text"),
                 (site + "  engine: firefox\n", "Chromium"),
+                ('version: 1\nbrowser:\n  url: "https://shop.example/\\ud800"\n', "browser.url: URL must be valid"),
                 (site + "development:\n  url: http://example.org\n", "development.url: use HTTPS"),
             ):
                 for options in ([], ["--pending"], ["--json"]):

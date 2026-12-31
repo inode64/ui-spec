@@ -770,6 +770,8 @@ def serve(args: argparse.Namespace) -> int:
 
 
 def browser_target(value: str) -> tuple[str, str]:
+    # A YAML escape can leave a surrogate that the operating system cannot pass to Chromium.
+    _text(value, "URL")
     try:
         parts = urlsplit(value)
         host = parts.hostname or ""
@@ -832,7 +834,7 @@ def first_available(urls: Sequence[str], source: str) -> str:
 
 def path_prefixes(paths: Iterable[str]) -> list[str]:
     # The bridge compares decoded paths, and one copied from the address bar comes encoded.
-    prefixes = [unquote(path).rstrip("/") for path in paths]
+    prefixes = [unquote(_text(path, "excluded path")).rstrip("/") for path in paths]
     if any(not prefix.startswith("/") or "?" in prefix or "#" in prefix for prefix in prefixes):
         raise SpecError("exclude a path such as /account/auth")
     return prefixes
