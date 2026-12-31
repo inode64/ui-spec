@@ -82,6 +82,15 @@ class Browser(unittest.TestCase):
         self.page.goto(LOCAL.replace("3000", "3001"))
         expect(self.page.locator("#uispec-host")).to_have_count(0)
 
+    def test_equivalent_addresses_stay_in_the_live_group(self):
+        live = "https://shop.example"
+        self.launch("open", live, development=["https://SHOP.example:443/", LOCAL])
+        self.page.goto(live + "/cart")
+        expect(self.menu.locator("optgroup[label=Browser] option")).to_have_text([live])
+        expect(self.menu.locator("optgroup[label=Development] option")).to_have_text([LOCAL])
+        self.menu.select_option(LOCAL)
+        self.page.wait_for_url(LOCAL)
+
     def test_unsaved_changes_can_keep_the_site(self):
         self.launch("open", SITE, development=[LOCAL])
         self.page.goto(SITE + "/cart")

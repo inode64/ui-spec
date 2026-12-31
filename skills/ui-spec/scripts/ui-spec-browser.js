@@ -2,7 +2,10 @@
 
 // The launcher supplies the session key only in the worker's copy.
 const { sites, exclude, panel, endpoint, key } = globalThis.uiSpecBrowser;
-const addresses = Object.values(sites).flat();
+// Chromium can open the same address for different spellings, such as a URL with or without the default port.
+const live = new Set(sites.browser.map(site => new URL(site).href));
+const development = (sites.development ?? []).filter(site => !live.has(new URL(site).href));
+const addresses = [...sites.browser, ...development];
 const origins = addresses.map(site => new URL(site).origin);
 const { runtime } = globalThis.chrome;
 const auth =
@@ -69,9 +72,9 @@ function siteMenu() {
   current.disabled = current.hidden = true;
   menu.append(current);
   // Actions on the live site are real, so the list tells it apart from a development server.
-  for (const { label, list = [] } of [
+  for (const { label, list } of [
     { label: 'Browser', list: sites.browser },
-    { label: 'Development', list: sites.development }
+    { label: 'Development', list: development }
   ]) {
     if (!list.length) continue;
     const group = document.createElement('optgroup');
