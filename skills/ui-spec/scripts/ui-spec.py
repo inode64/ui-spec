@@ -701,6 +701,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.common_headers()
         self.end_headers()
+        # Every route refuses HEAD, and those errors also have to leave out the body that Content-Length announces.
         if self.command != "HEAD":
             self.wfile.write(body)
 
