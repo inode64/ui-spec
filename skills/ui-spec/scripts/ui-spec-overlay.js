@@ -1812,7 +1812,26 @@ textarea{min-height:64px;resize:vertical}
     },
     true
   );
+  // The user cannot scroll what has hidden overflow, such as the page around a side menu that waits out of view. The
+  // arrows do, so the end of the selection puts it back.
+  const moved = /** @type {Map<Element, ScrollToOptions>} */ (new Map());
+  function rememberScroll(/** @type {Element} */ box) {
+    if (moved.has(box)) return;
+    // The window takes the overflow of the body while the root element has none of its own.
+    const root = box === document.documentElement && getComputedStyle(box).overflow === 'visible';
+    const { overflowX, overflowY } = getComputedStyle(root ? document.body : box);
+    /** @type {ScrollToOptions} */
+    const position = { behavior: 'instant' };
+    if (overflowX === 'hidden') position.left = box.scrollLeft;
+    if (overflowY === 'hidden') position.top = box.scrollTop;
+    if ('left' in position || 'top' in position) moved.set(box, position);
+  }
+  function restoreScroll() {
+    for (const [box, position] of moved) box.scrollTo(position);
+    moved.clear();
+  }
   function setMode(/** @type {typeof mode} */ m) {
+    restoreScroll();
     mode = m;
     panel.classList.toggle('selecting', !!m);
     redraw();
@@ -1999,6 +2018,7 @@ textarea{min-height:64px;resize:vertical}
   function stepTo(/** @type {Element | null} */ el) {
     if (!el) return;
     hoverEl = el;
+    for (let box = relative(el, 'parentElement'); box; box = relative(box, 'parentElement')) rememberScroll(box);
     let box = parentOf(el);
     while (box) {
       if (/auto|scroll|hidden/.test(getComputedStyle(box).overflow) && revealIn(el, box)) break;

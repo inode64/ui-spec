@@ -1034,6 +1034,48 @@ class Overlay(unittest.TestCase):
                 expect(p.locator("#next > div")).to_be_in_viewport(ratio=1)
                 self.assertEqual(p.evaluate("scrollY"), 0)
 
+    def test_arrows_put_back_what_the_user_cannot_scroll(self):
+        p = self.open()
+        p.evaluate("""() => document.body.insertAdjacentHTML('afterbegin', `
+            <div id="first">First</div>
+            <nav id="menu" style="position:absolute;right:-300px;width:300px;height:50px">Menu</nav>
+            <div id="slides" style="display:flex;overflow:hidden;width:200px">
+                <div id="one" style="flex:none;width:200px">One</div>
+                <div id="two" style="flex:none;width:200px">Two</div>
+            </div>
+            <div id="list" style="height:40px;overflow:auto">
+                <div id="top" style="height:40px">Top</div>
+                <div id="bottom" style="height:40px">Bottom</div>
+            </div>
+            <div style="height:3000px"></div>`)""")
+        position = "[scrollX, slides.scrollLeft, list.scrollTop]"
+        for owner in ("body", "html"):
+            p.evaluate(
+                """owner => {
+                    document.body.style.overflowX = document.documentElement.style.overflowX = '';
+                    document.querySelector(owner).style.overflowX = 'hidden';
+                    scrollTo(0, 10);
+                }""",
+                owner,
+            )
+            for start, target, during, after in (
+                ("#first", "nav#menu", [300, 0, 0], [0, 0, 0]),
+                ("#one", "div#two", [0, 200, 0], [0, 0, 0]),
+                # The user can scroll this one back.
+                ("#top", "div#bottom", [0, 0, 40], [0, 0, 40]),
+            ):
+                for key in ("Escape", "Enter"):
+                    with self.subTest(owner=owner, target=target, key=key):
+                        p.evaluate("list.scrollTop = 0")
+                        p.click("[data-act=inspect]")
+                        p.hover(start, position={"x": 5, "y": 5})
+                        p.keyboard.press("ArrowRight")
+                        expect(p.locator(".hl-tag")).to_contain_text(target)
+                        self.assertEqual(p.evaluate(position), during)
+                        p.keyboard.press(key)
+                        self.assertEqual(p.evaluate(position), after)
+                        self.assertEqual(p.evaluate("scrollY"), 10)
+
     def test_arrows_bring_the_next_element_into_view(self):
         p = self.open()
         p.evaluate("""() => {
