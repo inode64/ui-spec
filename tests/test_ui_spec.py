@@ -1365,7 +1365,8 @@ class OpenBrowser(unittest.TestCase):
             return uispec.browser_settings(parser.parse_args(["open", *flags]))[0], errors.getvalue()
 
     def local_site(self, *, up):
-        # A bound socket that does not listen refuses connections, and no other program can take its port.
+        # No other program can take the port of a bound socket that does not listen. Linux refuses its connections,
+        # and macOS leaves them without an answer.
         server = self.enterContext(socket.socket())
         server.bind((uispec.HOST, 0))
         if up:
@@ -1379,7 +1380,7 @@ class OpenBrowser(unittest.TestCase):
             with self.subTest(section):
                 url, errors = self.choose_site({section: {"url": [down + "/?key=1", up + "/app", other]}}, *flags)
                 self.assertEqual(url, up + "/app")
-                self.assertRegex(errors, rf"^{down}: .*refused.*\n$")
+                self.assertRegex(errors, rf"^{down}: .*(refused|timed out).*\n$")
 
     def test_names_that_only_the_browser_or_nobody_resolves(self):
         up = self.local_site(up=True)
