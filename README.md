@@ -80,6 +80,8 @@ echo 'dev-util/ui-spec ~amd64' >> /etc/portage/package.accept_keywords/ui-spec
 emerge --ask dev-util/ui-spec
 ```
 
+That installs the latest release. To build the current `main` branch instead, accept `dev-util/ui-spec **`.
+
 Then write `ui-spec` wherever this guide says `npx ui-spec`, without `--uv`. The Agent Skill is in
 `/usr/share/ui-spec/skills/ui-spec`.
 
