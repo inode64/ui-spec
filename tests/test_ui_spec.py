@@ -270,12 +270,7 @@ class Server(unittest.TestCase):
             sent["Content-Type"] = JSON_TYPE
             body = json.dumps(body) if not isinstance(body, (str, bytes)) else body
         sent.update(headers or {})
-        try:
-            connection.request(method, path, body=body, headers={k: v for k, v in sent.items() if v is not None})
-        except BrokenPipeError:
-            # The server can return 413 from Content-Length before the client finishes sending.
-            if body is None or len(body) <= uispec.BODY_LIMIT:
-                raise
+        connection.request(method, path, body=body, headers={k: v for k, v in sent.items() if v is not None})
         response = connection.getresponse()
         data = response.read()
         payload = json.loads(data) if data and response.getheader("Content-Type", "").startswith(JSON_TYPE) else data
@@ -566,8 +561,11 @@ class Server(unittest.TestCase):
                 encode(data)
 
     def test_refuses_a_large_body(self):
-        response, payload = self.request("POST", CART, "x" * (uispec.BODY_LIMIT + 1))
-        self.assertEqual(response.status, 413, payload)
+        # The larger one does not fit in the buffers of the connection.
+        for size in (uispec.BODY_LIMIT + 1, 8 * uispec.BODY_LIMIT):
+            with self.subTest(size=size):
+                response, payload = self.request("POST", CART, "x" * size)
+                self.assertEqual(response.status, 413, payload)
         self.assertFalse((self.dir / "cart.yaml").exists())
 
 

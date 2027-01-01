@@ -94,6 +94,8 @@
 - Read any empty field under `browser` in `ui-spec.config.yaml`, such as `exclude:` or `panel:`, as an absent one.
   Only an empty `url:` worked.
 - Start `serve` and `open` without looking up the name of the local address, which took 35 seconds on some Macs.
+- Read a request that is too large before closing its connection. Some clients reported a broken connection instead
+  of the 413 answer.
 
 ## 1.0.0
 

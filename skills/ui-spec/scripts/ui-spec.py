@@ -22,7 +22,7 @@ import tempfile
 import threading
 import unicodedata
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from http import HTTPStatus
 from pathlib import Path
 from types import FrameType
@@ -45,6 +45,8 @@ EXTENSION = ".yaml"
 PAGE_LIMIT = 200
 # Keep the same size limit for requests, existing files and encoded YAML.
 BODY_LIMIT = 1 << 20
+# Read this much of a request that is too large, so that its sender can finish and see why it failed.
+DISCARD_LIMIT = 16 * BODY_LIMIT
 # Repeated aliases can expand a small YAML file into many nodes.
 NODE_LIMIT = 100_000
 NODE_LIMIT_ERROR = "the file has too many YAML nodes"
@@ -681,7 +683,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required")
         size = int(length)
         if size > BODY_LIMIT:
-            return self.fail(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, too_large("the spec"))
+            self.fail(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, too_large("the spec"))
+            return self.discard(size)
         raw = self.rfile.read(size)
         try:
             spec = normalize(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_mapping))
@@ -696,6 +699,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with staged_write(path, data) as temporary:
                 write_atomic(path, page, temporary, expected)
             return self.reply_document(display, spec, revision_of(data))
+
+    def discard(self, size: int) -> None:
+        # Closing a connection with unread data resets it while the client is still sending.
+        left = min(size, DISCARD_LIMIT)
+        # The client may also leave as soon as it reads the answer.
+        with suppress(ConnectionError):
+            while left and (data := self.rfile.read(min(left, BODY_LIMIT))):
+                left -= len(data)
 
     def reply_document(self, display: str, spec: Spec | None, revision: str) -> None:
         return self.reply(HTTPStatus.OK, {"spec": spec, "file": display, "revision": revision})
