@@ -1,26 +1,33 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-// The demo runs on Node.js alone, so there is nothing for uv to provide.
-if (args[0] === '--uv' && args[1] === 'demo') args.shift();
+const nodeCommands = ['demo', 'version'];
+const helpFlags = ['--help', '-h'];
+if (args[0] === '--uv' && nodeCommands.includes(args[1])) args.shift();
 if (args[0] === 'demo' && args.length === 1) {
   await import('./demo.js');
-} else if (!args.length || ['--help', '-h', 'demo'].includes(args[0])) {
+} else if (args[0] === 'version' && args.length === 1) {
+  const manifest = new URL('../package.json', import.meta.url);
+  console.log(JSON.parse(readFileSync(manifest, 'utf8')).version);
+} else if (!args.length || helpFlags.includes(args[0]) || nodeCommands.includes(args[0])) {
   console.log(`Usage: ui-spec demo
+       ui-spec version
        ui-spec [--uv] <command> [options]
 
-  demo    Try the inspector on a local checkout page with browser storage
-  open    Annotate a trusted site in a temporary Chromium profile
-  serve   Serve the inspector and save annotations to the project
-  check   Validate YAML and list pending changes
-  prompt  Print a prompt for saved project and page tasks
-  clean   Clear verified tasks
+  demo     Try the inspector on a local checkout page with browser storage
+  version  Print the UI Spec version
+  open     Annotate a trusted site in a temporary Chromium profile
+  serve    Serve the inspector and save annotations to the project
+  check    Validate YAML and list pending changes
+  prompt   Print a prompt for saved project and page tasks
+  clean    Clear verified tasks
 
-Use --uv before a command to let uv provide Python and PyYAML.
+Use --uv to supply Python and PyYAML for open, serve, check, prompt and clean.
 Run ui-spec <command> --help for details.`);
-  if (args[0] === 'demo' && (args.length !== 2 || !['--help', '-h'].includes(args[1]))) process.exitCode = 2;
+  if (nodeCommands.includes(args[0]) && (args.length !== 2 || !helpFlags.includes(args[1]))) process.exitCode = 2;
 } else {
   launch(args);
 }

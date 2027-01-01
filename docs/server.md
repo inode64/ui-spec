@@ -7,12 +7,20 @@ source checkout. Open the printed URL in a browser. This Node.js process serves
 only the sample checkout and its scripts on a free loopback port. Annotations
 stay in browser storage. Export a copy before stopping the process with Ctrl+C.
 
+## `version`
+
+Run `npx ui-spec version` to print the installed package version. Like `demo`, it runs
+on Node.js alone and ignores `--uv`. With the standalone skill, use Python 3.10+ and
+PyYAML 6 to run `python3 -IB /path/to/skills/ui-spec/scripts/ui-spec.py version`.
+
+The output is a single line matching `UISpec.version` in the bundled inspector.
+The command takes no project options. The YAML format has its own `version: 1`.
+
 ## Python commands
 
-The local server saves edits from the inspector in your repository and validates UI Spec documents.
-It requires Python 3.10 or later and PyYAML 6. Run the commands from the root of the application you
-want to annotate, or name that root with `--root PATH` from another directory. `--dir`,
-`ui-spec.config.yaml` and other relative paths start at the application root. UI Spec finds its own
+The commands `open`, `serve`, `check`, `prompt` and `clean` require Python 3.10 or later and PyYAML 6.
+Run them from the application root or specify it with `--root PATH` from another directory.
+`--dir`, `ui-spec.config.yaml` and other relative paths start at the application root. UI Spec finds its own
 scripts wherever it is installed, so neither option names the UI Spec checkout or package.
 With the npm package installed, use `npx ui-spec`. With the skill alone, use
 `python3 -IB /path/to/skills/ui-spec/scripts/ui-spec.py` with the actual path to the script.

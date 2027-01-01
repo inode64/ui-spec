@@ -566,6 +566,14 @@ class Server(unittest.TestCase):
         self.assertFalse((self.dir / "cart.yaml").exists())
 
 
+class Version(unittest.TestCase):
+    def test_version_matches_the_package(self):
+        package = json.loads((Path(__file__).resolve().parents[1] / "package.json").read_text())
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(uispec.main(["version"]), 0)
+        self.assertEqual(output.getvalue(), package["version"] + "\n")
+
+
 class Check(unittest.TestCase):
     def test_relative_paths_round_trip_across_commands(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):

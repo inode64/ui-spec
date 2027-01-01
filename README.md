@@ -47,8 +47,9 @@ npm install --save-dev @inode64/ui-spec
 To use a local build, run `pnpm pack` in the UI Spec checkout. From your application
 run `npm install --save-dev /path/to/inode64-ui-spec-1.1.0.tgz`.
 
-The browser module and demo have no runtime package dependencies. For **open**,
-**serve**, **check**, **prompt** and **clean**, choose one of these setups:
+Run [`npx ui-spec version`](docs/server.md#version) to check the installed version.
+The browser module, **demo** and **version** have no runtime package dependencies.
+For **open**, **serve**, **check**, **prompt** and **clean**, choose one of these setups:
 
 - With [uv](https://docs.astral.sh/uv/), put `--uv` before the command. It manages
   Python and PyYAML in an isolated environment. The first run may download them.

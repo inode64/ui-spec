@@ -35,6 +35,7 @@ except ModuleNotFoundError as error:
         raise
     sys.exit("UI Spec requires PyYAML. In your Python environment run: python -m pip install PyYAML")
 
+PACKAGE_VERSION = "1.1.0"
 VERSION = 1
 PROJECT = "@global"
 MISSING = "missing"
@@ -1476,6 +1477,7 @@ def add_clean_parser(commands: argparse._SubParsersAction[argparse.ArgumentParse
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="UI Spec: local server and spec checks")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("version", help="print the UI Spec version")
     serve_parser = commands.add_parser("serve", help="save the overlay's specs into the repository")
     serve_parser.set_defaults(run=serve)
     check_parser = commands.add_parser("check", help=f"check every spec of the directory and {CONFIG_FILE}")
@@ -1513,6 +1515,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="another site allowed to use the server, such as https://shop.wip.example (repeatable)",
     )
     args = parser.parse_args(argv)
+    if args.command == "version":
+        print(PACKAGE_VERSION)
+        return 0
     if args.run is prompt and not valid_page(args.page):
         prompt_parser.error(INVALID_PAGE)
     if args.run is clean:

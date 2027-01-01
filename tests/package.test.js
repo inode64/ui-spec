@@ -123,6 +123,15 @@ test('the installed tarball includes a standalone skill and resolves the callerâ
   const cli = join(root, 'src', 'cli.js');
   // Neither Python nor uv can start from here.
   const isolated = { cwd: dir, env: { ...process.env, PATH: '', UI_SPEC_PYTHON: 'ui-spec-missing-interpreter' } };
+  await t.test('version prints the installed package version without Python or uv', () => {
+    for (const command of [['version'], ['--uv', 'version']]) {
+      const output = execFileSync(process.execPath, [cli, ...command], { ...isolated, encoding: 'utf8' });
+      assert.equal(output, `${pack.version}\n`);
+    }
+    const help = execFileSync(process.execPath, [cli, 'version', '--help'], { ...isolated, encoding: 'utf8' });
+    assert.match(help, /version\s+Print the UI Spec version/);
+    assert.equal(spawnSync(process.execPath, [cli, 'version', '--port'], isolated).status, 2);
+  });
   for (const command of [['demo'], ['--uv', 'demo']]) {
     const name = command.join(' ');
     await t.test(`${name} only serves the bundled checkout and inspector`, { timeout: 10000 }, async t => {

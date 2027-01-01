@@ -2,9 +2,10 @@
 
 ## 1.1.0
 
+- Print the installed UI Spec version with `ui-spec version` or `ui-spec.py version`.
 - Declare Node.js 22 as the oldest supported version in `package.json`, and the oldest browsers for the
   inspector in the integration guide.
-- Name the annotated application with `--root PATH` in every Python command. `--dir`,
+- Name the annotated application with `--root PATH` in `open`, `serve`, `check`, `prompt` and `clean`. `--dir`,
   `ui-spec.config.yaml` and other relative paths start there.
 - Stop `open` and `serve` before they start when `--dir` exists and is not a directory,
   as with `./ui-spec` in the folder where the launcher is installed.

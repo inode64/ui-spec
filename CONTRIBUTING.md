@@ -76,8 +76,8 @@ keep the originals unchanged.
 
 The Python helper and browser scripts live in `skills/ui-spec/scripts/`.
 The ESM entry loads the same script in the browser.
-The Node launcher passes arguments to Python without
-a shell and retains the caller's working directory. There is no build step.
+The Node launcher handles `demo` and `version` itself. For the other commands it passes
+arguments to Python without a shell and retains the caller's working directory. There is no build step.
 
 Edit shared format constants, default breakpoints and prompt instructions in
 `ui-spec.py`. Run `python -IB scripts/sync-overlay.py` to update the offline copy
@@ -100,8 +100,8 @@ When the same code needs a second correction, stop before the next one. Write do
 a test for that rule, not only for the case that failed.
 
 Keep the [format](skills/ui-spec/references/format.md), schema, TypeScript declarations
-and validators consistent. The inspector reports the package version in
-`UISpec.version`. YAML files and JSON imports require the integer `version: 1`.
+and validators consistent. `ui-spec version`, `ui-spec.py version` and `UISpec.version` in the
+inspector must agree with `package.json`. YAML files and JSON imports require the integer `version: 1`.
 
 Run `pnpm pack --dry-run` to review the file list. Run `pnpm pack` to test an archive
 from a clean application. Check the browser module, CLI, standalone prompt and bundled skill.
@@ -138,8 +138,9 @@ and Python tests on macOS, without a browser. The release workflow only publishe
 `inode64/ui-spec` repository. Branch pushes run tests. Only main also deploys the site.
 Protect the `release` environment and restrict who can push release tags.
 
-1. Update the version in the package, both plugin manifests and inspector. The tests fail while they
-   disagree. Check the changelog and run the checks above. Review `pnpm pack --dry-run` and the author email on the release commit.
+1. Update the version in the package, both plugin manifests and `PACKAGE_VERSION` in `ui-spec.py`.
+   Run `python -IB scripts/sync-overlay.py` to update the inspector. Check the changelog and run the checks above.
+   Review `pnpm pack --dry-run` and the author email on the release commit.
 2. Push a stable tag matching the package version, such as `v1.0.0`, on the reviewed
    public commit. Once CI passes, the workflow attaches the npm archive and plugin ZIP to a GitHub Release.
 3. For the first release, leave the `NPM_TRUSTED_PUBLISHING` variable unset.
