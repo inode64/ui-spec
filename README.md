@@ -66,6 +66,23 @@ For **open**, **serve**, **check**, **prompt** and **clean**, choose one of thes
 The examples below assume Python is ready. For **open**, use Chromium or Chrome
 for Testing. Start your application separately and replace the example URL with its address.
 
+### Gentoo
+
+To have the `ui-spec` command on the system instead of in each application, use the
+[inode64 overlay](https://github.com/inode64/inode64-overlay), which is in the official list of repositories.
+It brings Node.js, Python and PyYAML. As root:
+
+```sh
+emerge --ask --noreplace app-eselect/eselect-repository dev-vcs/git
+eselect repository enable inode64-overlay
+emaint sync -r inode64-overlay
+echo 'dev-util/ui-spec ~amd64' >> /etc/portage/package.accept_keywords/ui-spec
+emerge --ask dev-util/ui-spec
+```
+
+Then write `ui-spec` wherever this guide says `npx ui-spec`, without `--uv`. The Agent Skill is in
+`/usr/share/ui-spec/skills/ui-spec`.
+
 ## Install the plugin
 
 Install from this GitHub repository to give a coding agent the UI Spec workflow,
