@@ -257,6 +257,11 @@ class Server(unittest.TestCase):
         thread.start()
         self.addCleanup(self.server.shutdown)
 
+    def test_start_does_not_wait_for_a_name_lookup(self):
+        slow = mock.patch.object(uispec.socket, "getfqdn", side_effect=AssertionError("looked up a name"))
+        with slow, uispec.make_server(self.dir, port=0) as server:
+            self.assertEqual(server.server_port, server.server_address[1])
+
     def request(self, method, path, body=None, headers=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_SECONDS)
         self.addCleanup(connection.close)

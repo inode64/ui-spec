@@ -15,6 +15,7 @@ import secrets
 import shutil
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -566,6 +567,12 @@ class Server(http.server.ThreadingHTTPServer):
     def __init__(self, port: int) -> None:
         self.saving = threading.Lock()
         super().__init__((HOST, port), Handler)
+
+    def server_bind(self) -> None:
+        # HTTPServer also looks up the name of the address. Nothing here uses it, and macOS can take 30 seconds.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = HOST
+        self.server_port = self.server_address[1]
 
     def server_close(self) -> None:
         super().server_close()

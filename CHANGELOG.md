@@ -93,6 +93,7 @@
 - Start the demo with `ui-spec --uv demo`, which ended in a Python usage error.
 - Read any empty field under `browser` in `ui-spec.config.yaml`, such as `exclude:` or `panel:`, as an absent one.
   Only an empty `url:` worked.
+- Start `serve` and `open` without looking up the name of the local address, which took 35 seconds on some Macs.
 
 ## 1.0.0
 
